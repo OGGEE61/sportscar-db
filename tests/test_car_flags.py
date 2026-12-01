@@ -132,9 +132,9 @@ class TestSameFlagsEverywhere(unittest.TestCase):
         self.assertEqual(self.client.get("/vehicles").status_code, 302)                 # pages need the PIN
         self.assertEqual(self.client.get("/api/dashboard/recent").status_code, 401)     # and so does the data
         self.assertEqual(self.client.post("/review/bulk_reject").status_code, 302)      # and every action
-        self.assertIn("Podaj PIN", self.client.get("/login").get_data(as_text=True))
+        self.assertIn("Podaj hasło", self.client.get("/login").get_data(as_text=True))
         wrong = self.client.post("/login", data={"password": "0000"})
-        self.assertIn("Nieprawidłowy PIN. Pozostało prób: 9", wrong.get_data(as_text=True))
+        self.assertIn("Nieprawidłowe hasło. Pozostało prób: 9", wrong.get_data(as_text=True))
         self.assertEqual(self.client.get("/vehicles").status_code, 302)
         right = self.client.post("/login", data={"password": "48151623"})
         self.assertEqual(right.status_code, 302)
