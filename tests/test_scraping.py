@@ -1457,6 +1457,32 @@ class TestNewModelRules(unittest.TestCase):
         self.assertTrue(CONFIG.validator({"year": 2021, "mileage_km": 60000, "fuel_type": "petrol"}))
         self.assertFalse(CONFIG.validator({"year": 2021, "mileage_km": 60000, "fuel_type": "diesel"}))
 
+    def test_m440i_skips_diesel_and_the_f32_440i(self):
+        from otomoto.bmw_m440i_g22 import CONFIG
+        self.assertTrue(CONFIG.validator({"year": 2021, "mileage_km": 60000, "fuel_type": "petrol", "power_hp": 374}))
+        self.assertTrue(CONFIG.validator({"year": 2021, "mileage_km": 60000, "fuel_type": "petrol"}))
+        self.assertFalse(CONFIG.validator({"year": 2021, "mileage_km": 60000, "fuel_type": "diesel", "power_hp": 340}))
+        self.assertFalse(CONFIG.validator({"year": 2020, "mileage_km": 60000, "fuel_type": "petrol", "power_hp": 326}))
+
+    def test_m140i_skips_the_m135i(self):
+        from otomoto.bmw_m140i_f20 import CONFIG
+        self.assertTrue(CONFIG.validator({"year": 2017, "mileage_km": 80000, "fuel_type": "petrol", "power_hp": 340,
+                                          "title": "BMW M140i xDrive Shadow"}))
+        self.assertFalse(CONFIG.validator({"year": 2016, "mileage_km": 80000, "fuel_type": "petrol", "power_hp": 326}))
+        self.assertFalse(CONFIG.validator({"year": 2016, "mileage_km": 80000, "fuel_type": "petrol",
+                                           "title": "BMW M135i xDrive"}))
+
+    def test_new_models_are_in_every_runner_and_on_the_models_page(self):
+        import run_all, run_olx, run_autoplac
+        from webapp.model_catalog import get_model
+        for target in ("m440i", "m140i"):
+            self.assertIn(target, run_all.SCRAPER_MAP)
+            self.assertIn(target, run_olx.SCRAPER_MAP)
+            self.assertIn(target, run_autoplac.SCRAPER_MAP)
+        for model_id, variant in (("m440i_g22", "M440i G22"), ("m140i_f20", "M140i F20")):
+            self.assertEqual(get_model(model_id)["variant"], variant)
+            self.assertIn(model_id, {c.model_id for c in run_all.ALL_FLEET})
+
     def test_dealer_stock_is_skipped_for_every_model(self):
         year = date.today().year
         self.assertTrue(base_scraper._dealer_stock({"year": year, "mileage_km": 50}))
