@@ -64,7 +64,7 @@ def login():
         if failures < MAX_FAILURES:
             conn.commit()
             left = MAX_FAILURES - failures
-            return render_template("login.html", error=f"Nieprawidłowy PIN. Pozostało prób: {left}.")
+            return render_template("login.html", error=f"Nieprawidłowe hasło. Pozostało prób: {left}.")
         until = datetime.now(timezone.utc) + LOCK_FOR
         conn.execute("UPDATE login_guard SET failures = 0, locked_until = ? WHERE id = 1", (until.isoformat(),))
         # Kept for the owner to see on /logs. The address stays in the database, out of the logs.
