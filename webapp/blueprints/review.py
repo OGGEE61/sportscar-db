@@ -118,7 +118,7 @@ def verify():
     page = max(request.args.get("page", 1, type=int) or 1, 1)
     conn = get_db()
     counts = verification.verify_counts(conn)
-    cars, total = verification.verify_cars(conn, issue, q, page)
+    cars, total = verification.verify_cars(conn, issue, q, page, total=counts[issue])
     conn.close()
     pages = max((total + verification.VERIFY_PER_PAGE - 1) // verification.VERIFY_PER_PAGE, 1)
     return render_template("verify.html", cars=cars, total=total, counts=counts, issue=issue, q=q, page=page,

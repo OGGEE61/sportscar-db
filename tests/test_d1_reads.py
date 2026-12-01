@@ -207,6 +207,30 @@ class TestPagesReadOnlyWhatTheyShow(LocalDbCase):
             self.assertEqual(self.client.get(path).status_code, 200)
         return [p for p in plans if re.search(r"SCAN (listing_observations|o|x|f)\b", p)]
 
+    def test_verify_page_reads_through_indexes(self):
+        """The Weryfikacja counts and list: no table read whole but damaged_listings (md), and no flag's
+        set read whole in the list (the per-car details are for the page's cars only)."""
+        import re
+        from webapp.services import verification
+        plans = []
+        conn = db.get_db()
+
+        class Spy:
+            def execute(_, sql, params=()):
+                plans.append(" | ".join(r[3] for r in conn.execute("EXPLAIN QUERY PLAN " + sql, params).fetchall()))
+                return conn.execute(sql, params)
+        conn.execute("INSERT INTO vehicles (vin, make, model, year, origin_market) VALUES ('5YM13EC08P9P39912', 'BMW', 'X3', 2020, 'USA')")
+        try:
+            for issue in ("open", "unchecked", "damage", "cepik", "cepik_damage", "marked"):
+                plans.clear()
+                counts = verification.verify_counts(Spy())
+                verification.verify_cars(Spy(), issue, "", 1, total=counts[issue])
+                scans = {m for p in plans for m in re.findall(r"SCAN (\w+)\b(?! USING)", p)} - {"CONSTANT"}
+                self.assertLessEqual(scans, {"md"}, issue)
+                self.assertFalse([p for p in plans[1:] if p.count("LIST SUBQUERY") > 1], issue)
+        finally:
+            conn.close()
+
     def test_no_full_scan_of_sightings(self):
         for path in ("/models?model=m5_f90", "/api/poznan?km=50&days=30", "/vehicles"):
             self.assertEqual(self.plans_of(path), [], path)

@@ -168,7 +168,7 @@ ORIGIN_OPEN_VINS = f"""SELECT vin FROM vehicles WHERE ai_conflict = 1
                          AND ov.origin_checked_at IS NULL AND COALESCE(ov.origin_market, '') NOT IN {NORTH_AMERICA}"""
 
 # What can be left to check on a car: its label and the SQL listing the VINs it applies to. Each
-# reads through an index, except "damage", which reads the vehicles table (a few thousand rows).
+# reads through an index (migration 37 for "cepik" and "damage"); "marked" reads damaged_listings.
 VERIFY_ISSUES = {
     "plate": ("Tablica", "SELECT vin FROM plate_review_queue WHERE status = 'pending'"),
     "cepik": ("CEPiK nie zna", """SELECT l.vin FROM cepik_sync_log l JOIN vehicles cv ON cv.vin = l.vin
@@ -228,14 +228,27 @@ def verify_search_sql(q):
     return " AND (v.vin LIKE ? OR UPPER(REPLACE(COALESCE(v.registration_plate, ''), ' ', '')) LIKE ?)", [term, term]
 
 
-def verify_cars(conn, issue="open", q="", page=1):
+def verify_cars(conn, issue="open", q="", page=1, total=None):
     """One page of the Weryfikacja list: the cars with the issue (newest car ID first), each with what is
     open on it (its plate card, CEPiK miss, origin conflict, notes, North American origin without a
-    damage entry), and the total number of such cars. Notes come with their text."""
+    damage entry, damage CEPiK lists), and the total number of such cars. Notes come with their text.
+    `total`: the count verify_counts already gave for the issue (no search), not counted again.
+
+    In two steps, for the D1 read budget: the page's VINs first, then their details and flags for those
+    30 cars only. In one query the per-car subqueries ran for every car of the issue before the sort,
+    and each flag's set was read whole."""
     from webapp.helpers import car_flags_sql
     cars_sql = _verify_set(issue)
     search, params = verify_search_sql(q)
-    total = conn.execute(f"SELECT COUNT(*) FROM vehicles v WHERE v.vin IN ({cars_sql}){search}", params).fetchone()[0]
+    if total is None or search:
+        total = conn.execute(f"SELECT COUNT(*) FROM vehicles v WHERE v.vin IN ({cars_sql}){search}", params).fetchone()[0]
+    vins = [r[0] for r in conn.execute(f"""
+        SELECT v.vin FROM vehicles v WHERE v.vin IN ({cars_sql}){search}
+        ORDER BY v.car_id DESC LIMIT ? OFFSET ?
+    """, (*params, VERIFY_PER_PAGE, (max(page, 1) - 1) * VERIFY_PER_PAGE)).fetchall()]
+    if not vins:
+        return [], total
+    on_page = ", ".join("?" * len(vins))
     cars = [dict(r) for r in conn.execute(f"""
         SELECT v.vin, v.make, v.model, v.variant, v.year, v.origin_market, v.ai_suggested_market, v.ai_reasoning,
                v.ai_conflict, v.origin_hint_market, v.origin_hint, {origin_open_sql("v")} AS has_origin, {car_flags_sql("v")},
@@ -243,16 +256,17 @@ def verify_cars(conn, issue="open", q="", page=1):
                (SELECT q.crop_path FROM plate_review_queue q WHERE q.vin = v.vin AND q.status = 'pending' ORDER BY q.id DESC LIMIT 1) AS card_crop,
                (SELECT q.detected_plate FROM plate_review_queue q WHERE q.vin = v.vin AND q.status = 'pending' ORDER BY q.id DESC LIMIT 1) AS card_reading,
                (SELECT p.source_url FROM pending_listings p WHERE p.vin = v.vin AND COALESCE(p.source_url, '') <> ''
-                ORDER BY p.id DESC LIMIT 1) AS ad_url,
-               v.vin IN ({VERIFY_ISSUES["cepik"][1]}) AS has_cepik,
-               v.vin IN ({VERIFY_ISSUES["damage"][1]}) AS has_damage,
-               v.vin IN ({VERIFY_ISSUES["marked"][1]}) AS has_marked,
-               v.vin IN ({VERIFY_ISSUES["cepik_damage"][1]}) AS has_cepik_damage
+                ORDER BY p.id DESC LIMIT 1) AS ad_url
         FROM vehicles v
-        WHERE v.vin IN ({cars_sql}){search}
+        WHERE v.vin IN ({on_page})
         ORDER BY v.car_id DESC
-        LIMIT ? OFFSET ?
-    """, (*params, VERIFY_PER_PAGE, (max(page, 1) - 1) * VERIFY_PER_PAGE)).fetchall()]
+    """, vins).fetchall()]
+    # Each flag's set narrowed to the page: the VIN condition reaches into the set's query (its index)
+    for key in ("cepik", "damage", "marked", "cepik_damage"):
+        flagged = {r[0] for r in conn.execute(
+            f"SELECT vin FROM ({VERIFY_ISSUES[key][1]}) WHERE vin IN ({on_page})", vins).fetchall()}
+        for c in cars:
+            c[f"has_{key}"] = c["vin"] in flagged
     notes = {}
     if cars:
         marks = ", ".join("?" * len(cars))
