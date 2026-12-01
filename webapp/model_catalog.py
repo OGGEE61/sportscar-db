@@ -375,6 +375,26 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND v.variant = 'M340i G20'"
     },
     {
+        "id": "m440i_g22",
+        "name": "BMW M440i (G22 / G23 / G26)",
+        "make": "BMW",
+        "model": "Seria 4",
+        "variant": "M440i G22",
+        "years": "2020–",
+        "engine": "3.0L R6 Turbo B58 · 374 HP · xDrive",
+        "where": "v.make = 'BMW' AND v.variant = 'M440i G22'"
+    },
+    {
+        "id": "m140i_f20",
+        "name": "BMW M140i (F20 / F21)",
+        "make": "BMW",
+        "model": "Seria 1",
+        "variant": "M140i F20",
+        "years": "2016–2019",
+        "engine": "3.0L R6 Turbo B58 · 340 HP · RWD / xDrive",
+        "where": "v.make = 'BMW' AND v.variant = 'M140i F20'"
+    },
+    {
         "id": "e63_w211",
         "name": "Mercedes E63 AMG (W211)",
         "make": "Mercedes-Benz",
