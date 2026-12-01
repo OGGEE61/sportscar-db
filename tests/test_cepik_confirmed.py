@@ -135,5 +135,57 @@ class TestConfirmedInCepik(CepikConfirmedTest):
         self.assertEqual(car["data_checked_at"], "2026-11-21 08:00:00")
 
 
+class TestRefresh(CepikConfirmedTest):
+    def queue(self):
+        from scripts.fetch_cepik import cars_to_check, ensure_sync_log
+        conn = db.get_db()
+        ensure_sync_log(conn)
+        rows = [dict(r) for r in cars_to_check(conn, 10)]
+        conn.close()
+        return rows
+
+    def setUp(self):
+        super().setUp()
+        self.approve_ad("1", "2018-01-01", scraped_at="2026-11-01 10:00:00")
+        conn = db.get_db()
+        conn.execute("UPDATE vehicles SET registration_plate = 'WX1234A' WHERE vin = ?", (CAR,))
+        conn.commit()
+        conn.close()
+        self.save_report(fetched_at="2026-11-10 10:00:00", first_registration_date="2018-01-01")
+
+    def test_a_current_report_is_not_fetched_again(self):
+        self.assertEqual(self.queue(), [])
+
+    def test_a_report_older_than_a_new_ad_is_fetched_again_with_the_date_cepik_confirmed(self):
+        self.approve_ad("2", "2019-06-20", scraped_at="2026-11-20 09:00:00")
+        self.assertEqual([(r["vin"], r["registration_plate"], r["first_registration_date"]) for r in self.queue()],
+                         [(CAR, "WX1234A", "2018-01-01")])
+
+    def test_a_miss_keeps_the_plate_and_the_old_report_and_is_not_retried_until_the_next_ad(self):
+        from types import SimpleNamespace
+        from scripts.fetch_cepik import record_cepik_failure
+        self.approve_ad("2", None, scraped_at="2026-11-20 09:00:00")
+        conn = db.get_db()
+        self.assertEqual(record_cepik_failure(conn, SimpleNamespace(last_status=404), CAR, "WX1234A"), "kept")
+        conn.close()
+        self.assertEqual(self.car()["registration_plate"], "WX1234A")
+        conn = db.get_db()
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM plate_review_queue").fetchone()[0], 0)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM cepik_reports").fetchone()[0], 1)
+        conn.close()
+        self.assertEqual(self.queue(), [])
+        self.approve_ad("3", None, scraped_at="2099-01-01 00:00:00")
+        self.assertEqual(len(self.queue()), 1)
+
+    def test_a_failed_request_is_tried_again(self):
+        from types import SimpleNamespace
+        from scripts.fetch_cepik import record_cepik_failure
+        self.approve_ad("2", None, scraped_at="2026-11-20 09:00:00")
+        conn = db.get_db()
+        self.assertEqual(record_cepik_failure(conn, SimpleNamespace(last_status=503), CAR, "WX1234A"), "error")
+        conn.close()
+        self.assertEqual(len(self.queue()), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -281,9 +281,18 @@ class CepikClient:
 
 def record_cepik_failure(conn, client, vin: str, plate: str) -> str:
     """Log a failed lookup. When CEPiK genuinely does not know the VIN + plate (404), send the
-    plate back to /plates for a human check; other failures (timeouts, 5xx) are logged as
-    'error' and simply retried on the next run."""
+    plate back to /plates for a human check, unless the car already has a report (fetched again
+    after a newer ad, cars_to_check): CEPiK confirmed that plate once, so the plate and the old
+    report stay ('kept'). Other failures (timeouts, 5xx) are logged as 'error' and simply
+    retried on the next run."""
     from webapp.services.plates import requeue_for_plate_check, normalize_plate
+    if getattr(client, "last_status", None) == 404 and conn.execute(
+            "SELECT 1 FROM cepik_reports WHERE vin = ?", (vin,)).fetchone():
+        conn.execute("INSERT OR REPLACE INTO cepik_sync_log (vin, status, message, attempted_at) "
+                     "VALUES (?, 'not_found', ?, datetime('now'))",
+                     (vin, f"Ponowne pobranie: CEPiK nie zna tablicy {normalize_plate(plate)}, zostaje poprzedni raport"))
+        conn.commit()
+        return "kept"
     if getattr(client, "last_status", None) == 404:
         conn.execute("INSERT OR REPLACE INTO cepik_sync_log (vin, status, message, attempted_at) "
                      "VALUES (?, 'not_found', ?, datetime('now'))",
@@ -415,7 +424,11 @@ def cars_to_check(conn, limit: int, retry_failed: bool = False):
     """Cars with a VIN, plate and first registration date and no CEPiK report yet (rows of vin,
     registration_plate, first_registration_date, make, model). Cars CEPiK did not know
     ('not_found') are left out unless retry_failed; cars whose lookup failed are included, after
-    the ones never tried and oldest attempt first, so a car that keeps failing does not block the rest."""
+    the ones never tried and oldest attempt first, so a car that keeps failing does not block the rest.
+    Then, while the limit allows, cars whose report is older than their newest ad (vehicles.last_ad_at):
+    a new owner, a crash or an inspection since shows only in a new report. The report's own first
+    registration date is asked (the one CEPiK confirmed), with the car's plate (a newer ad may show a
+    new one). One try per new ad: a failed request (not a 404) is tried again."""
     log_filter = "" if retry_failed else "AND (l.vin IS NULL OR l.status != 'not_found')"
     # Cars with complete data that have not been checked yet
     rows = conn.execute(f"""
@@ -461,6 +474,21 @@ def cars_to_check(conn, limit: int, retry_failed: bool = False):
             ORDER BY p.id DESC
             LIMIT ?
         """, (limit,)).fetchall()
+
+    if len(rows) < limit:
+        rows = list(rows) + conn.execute("""
+            SELECT v.vin, COALESCE(NULLIF(v.registration_plate, ''), r.registration_plate) AS registration_plate,
+                   r.first_registration_date, v.make, v.model
+            FROM cepik_reports r
+            JOIN vehicles v ON v.vin = r.vin
+            LEFT JOIN cepik_sync_log l ON l.vin = r.vin
+            WHERE r.fetched_at < v.last_ad_at
+              AND COALESCE(NULLIF(v.registration_plate, ''), r.registration_plate, '') <> ''
+              AND COALESCE(r.first_registration_date, '') <> ''
+              AND (l.vin IS NULL OR l.attempted_at < v.last_ad_at OR l.status = 'error')
+            ORDER BY l.status = 'error', v.last_ad_at DESC
+            LIMIT ?
+        """, (limit - len(rows),)).fetchall()
     return rows
 
 
@@ -558,6 +586,8 @@ def run_cepik_sync(limit: int = 50, single_vin: Optional[str] = None, retry_fail
                 outcome = "error"
             if outcome in ("reverted", "queued"):
                 print("  ⚠️ CEPiK nie zna tej pary VIN + tablica - tablica wraca do weryfikacji na /plates.")
+            elif outcome == "kept":
+                print("  ⚠️ CEPiK nie zna już tej pary VIN + tablica - zostaje poprzedni raport.")
             else:
                 print("  ⚠️ Nie udało się pobrać raportu z CEPiK (sprawdź poprawność tablicy lub daty rejestracji).")
 

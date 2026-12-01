@@ -39,7 +39,8 @@ def fetch_queue(limit: int) -> list:
 
 
 def send_result(car: dict, report, http_status) -> str:
-    """The app's outcome: 'saved', 'reverted' / 'queued' (plate back to /plates), 'error'."""
+    """The app's outcome: 'saved', 'reverted' / 'queued' (plate back to /plates), 'kept' (a report
+    fetched again was not found: the old one stays), 'error'."""
     try:
         r = _API_SESSION.post(f"{API_BASE}/api/cepik_result", headers=API_HEADERS, timeout=30,
                               json={"vin": car["vin"], "plate": car["plate"], "report": report, "http_status": http_status})

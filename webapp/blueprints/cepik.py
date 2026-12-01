@@ -219,6 +219,9 @@ def api_cepik_fetch_vin(vin):
             conn.close()
             if outcome == "error":
                 return jsonify({"status": "error", "message": "Nie udało się połączyć z CEPiK, spróbuj ponownie"}), 502
+            if outcome == "kept":
+                return jsonify({"status": "error", "message": "Serwer CEPiK nie odnalazł rekordu dla tej tablicy i daty. "
+                                                              "Zostaje poprzedni raport."}), 404
             return jsonify({
                 "status": "error",
                 "message": "Serwer CEPiK nie odnalazł rekordu (sprawdź zgodność tablicy i daty pierwszej rejestracji). "

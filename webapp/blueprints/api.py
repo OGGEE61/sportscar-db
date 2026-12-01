@@ -413,7 +413,8 @@ def api_cepik_queue():
 
     Body: {"limit": N} (default 40, at most 200). Returns {"cars": [{"vin", "plate",
     "first_registration_date", "make", "model"}]}: cars never tried first, then failed lookups,
-    oldest attempt first. The job asks CEPiK itself and sends each answer to /api/cepik_result.
+    oldest attempt first, then cars whose report is older than their newest ad (fetched again,
+    scripts.fetch_cepik.cars_to_check). The job asks CEPiK itself and sends each answer to /api/cepik_result.
     """
     if err := check_api_token(): return err
     from scripts.fetch_cepik import cars_to_check, ensure_sync_log
@@ -434,8 +435,9 @@ def api_cepik_result():
     Body: {"vin", "plate", "report": {...} or null, "http_status": int or null}. A report (as
     CepikClient.fetch_vehicle_data returns it) is saved like a local run saves it, rollback check
     included. Without one: http_status 404 means CEPiK does not know this VIN + plate (the plate
-    goes back to /plates), anything else is a failed lookup that the next run retries.
-    Returns {"outcome": "saved" | "reverted" | "queued" | "error"}.
+    goes back to /plates, or for a car with a report the plate and the old report stay: 'kept'),
+    anything else is a failed lookup that the next run retries.
+    Returns {"outcome": "saved" | "reverted" | "queued" | "kept" | "error"}.
     """
     if err := check_api_token(): return err
     from types import SimpleNamespace
