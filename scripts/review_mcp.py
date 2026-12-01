@@ -355,8 +355,10 @@ def _by_vin(conn, sql, vins):
 @server.tool(annotations=READ)
 def list_cars_to_check(limit: int = 10, offset: int = 0) -> str:
     """Cars with an approved ad whose data (plate, first registration date, origin, damage) nobody has
-    checked yet, newest first, each with what stands out: no plate or a pending /plates card, no date
-    or only a year, no origin or Bielik disagreeing, damage marks and damage history."""
+    checked yet and no CEPiK report fetched after the newest ad confirms, newest first, each with what
+    stands out: no plate or a pending /plates card, no date or only a year, no origin or Bielik
+    disagreeing, damage marks and damage history. A car CEPiK confirms can still need its damage or
+    origin checked: see list_verify (damage, marked, cepik_damage, origin)."""
     conn = _db()
     try:
         cars, total = verification.cars_to_check(conn, max(1, min(limit, 50)), max(0, offset))

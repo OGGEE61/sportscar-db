@@ -63,16 +63,27 @@ def set_data_checked(conn, vin, checked):
     return bool(cur.rowcount)
 
 
+def cepik_confirmed_sql(a="v"):
+    """The condition (on alias a) of a car "Potwierdzone w CEPiK": its CEPiK report was fetched after its
+    newest ad showed up (last_ad_at), so the plate and first registration date are the register's and
+    nothing has changed since that the report does not show. A newer ad has the report fetched again
+    (scripts.fetch_cepik.cars_to_check). Damage and origin are not confirmed by it: their tabs still list
+    such a car."""
+    return f"EXISTS (SELECT 1 FROM cepik_reports cr WHERE cr.vin = {a}.vin AND cr.fetched_at >= COALESCE({a}.last_ad_at, ''))"
+
+
 def cars_to_check(conn, limit, offset=0):
-    """Cars with an approved ad whose data nobody has checked yet, newest first, and how many there are.
-    Both read through idx_vehicles_unchecked, so a page costs about `limit` rows plus the count."""
-    total = conn.execute("SELECT COUNT(*) FROM vehicles WHERE data_checked_at IS NULL").fetchone()[0]
-    cars = conn.execute("""
+    """Cars with an approved ad whose data nobody has checked yet and no CEPiK report confirms, newest
+    first, and how many there are. Both read through idx_vehicles_unchecked (plus a report lookup a car),
+    so a page costs about `limit` rows plus the count."""
+    total = conn.execute(f"SELECT COUNT(*) FROM vehicles v WHERE v.data_checked_at IS NULL AND NOT {cepik_confirmed_sql()}").fetchone()[0]
+    cars = conn.execute(f"""
         SELECT v.car_id, v.vin, v.make, v.model, v.variant, v.year, v.registration_plate, v.first_registration_date,
                v.origin_market, v.ai_suggested_market, v.ai_conflict, v.created_at,
                v.origin_hint_market, v.origin_hint, v.origin_checked_at
         FROM vehicles v
         WHERE v.data_checked_at IS NULL AND v.vin NOT LIKE 'PLH%' AND v.vin NOT LIKE 'UNVERIFIED%'
+          AND NOT {cepik_confirmed_sql()}
           AND EXISTS (SELECT 1 FROM pending_listings p WHERE p.vin = v.vin AND p.status = 'approved')
         ORDER BY v.created_at DESC
         LIMIT ? OFFSET ?
@@ -179,7 +190,9 @@ VERIFY_ISSUES = {
                                                   WHERE md.dismissed = 0 AND mv.data_checked_at IS NULL
                                                     AND NOT EXISTS (SELECT 1 FROM condition_reports cr
                                                                     WHERE cr.vin = mp.vin AND cr.accident_free = 0)"""),
-    "unchecked": ("Niesprawdzone", "SELECT vin FROM vehicles WHERE data_checked_at IS NULL"),
+    # Neither checked by hand ("Dane sprawdzone") nor confirmed by a current CEPiK report
+    "unchecked": ("Niesprawdzone", f"""SELECT uv.vin FROM vehicles uv
+                                       WHERE uv.data_checked_at IS NULL AND NOT {cepik_confirmed_sql("uv")}"""),
 }
 # "Do zrobienia" (the default) is what a review left open; the last two are wider lists to go through
 VERIFY_OPEN = ("plate", "cepik", "origin", "notes")

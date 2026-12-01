@@ -188,6 +188,8 @@ class TestCarChecks(ReviewMcpCase):
                      (KNOWN[-3:],))
         conn.execute("INSERT INTO cepik_reports (vin, registration_plate, first_registration_date, events_json) VALUES (?, 'KR7VG22', "
                      "'2018-05-10', ?)", (KNOWN, json.dumps([{"date": "2018-05-10", "name": "Pierwsza rejestracja za granicą"}])))
+        # An ad newer than the report: the report does not confirm the car, it stays in the queue
+        conn.execute("UPDATE vehicles SET last_ad_at = datetime('now', '+1 day') WHERE vin = ?", (KNOWN,))
         conn.commit()
         conn.close()
 

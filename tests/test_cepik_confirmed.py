@@ -88,5 +88,52 @@ class TestFirstRegistrationDate(CepikConfirmedTest):
         self.assertEqual(self.car()["first_registration_date"], "2018-01-01")
 
 
+class TestConfirmedInCepik(CepikConfirmedTest):
+    def unchecked(self):
+        from webapp.services.verification import cars_to_check, verify_cars
+        conn = db.get_db()
+        listed = [c["vin"] for c in cars_to_check(conn, 50)[0]]
+        tab = [c["vin"] for c in verify_cars(conn, "unchecked")[0]]
+        conn.close()
+        self.assertEqual(CAR in listed, CAR in tab)
+        return CAR in tab
+
+    def test_a_report_fetched_after_the_newest_ad_takes_the_car_off_niesprawdzone(self):
+        self.approve_ad("1", "2018-03-14", scraped_at="2026-11-01 10:00:00")
+        self.assertEqual(self.car()["last_ad_at"], "2026-11-01 10:00:00")
+        self.assertTrue(self.unchecked())
+        self.save_report(fetched_at="2026-11-10 10:00:00")
+        self.assertFalse(self.unchecked())
+        page = self.client.get(f"/vehicle/{CAR}").get_data(as_text=True)
+        self.assertIn("Potwierdzone w CEPiK", page)
+
+    def test_a_newer_ad_puts_it_back_and_takes_back_the_check(self):
+        self.approve_ad("1", "2018-03-14", scraped_at="2026-11-01 10:00:00")
+        self.save_report(fetched_at="2026-11-10 10:00:00")
+        conn = db.get_db()
+        conn.execute("UPDATE vehicles SET data_checked_at = '2026-11-12 08:00:00' WHERE vin = ?", (CAR,))
+        conn.commit()
+        conn.close()
+        self.approve_ad("2", "2018-03-14", scraped_at="2026-11-20 09:00:00")
+        car = self.car()
+        self.assertEqual(car["last_ad_at"], "2026-11-20 09:00:00")
+        self.assertIsNone(car["data_checked_at"])
+        self.assertTrue(self.unchecked())
+        page = self.client.get(f"/vehicle/{CAR}").get_data(as_text=True)
+        self.assertIn("CEPiK sprzed nowego ogłoszenia", page)
+        self.assertNotIn("Potwierdzone w CEPiK", page)
+
+    def test_an_older_ad_approved_late_changes_nothing(self):
+        self.approve_ad("1", "2018-03-14", scraped_at="2026-11-20 09:00:00")
+        conn = db.get_db()
+        conn.execute("UPDATE vehicles SET data_checked_at = '2026-11-21 08:00:00' WHERE vin = ?", (CAR,))
+        conn.commit()
+        conn.close()
+        self.approve_ad("2", "2018-03-14", scraped_at="2026-11-01 10:00:00")
+        car = self.car()
+        self.assertEqual(car["last_ad_at"], "2026-11-20 09:00:00")
+        self.assertEqual(car["data_checked_at"], "2026-11-21 08:00:00")
+
+
 if __name__ == "__main__":
     unittest.main()

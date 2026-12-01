@@ -147,6 +147,17 @@
         <i class="bi bi-check2 me-1"></i>Oznacz dane jako sprawdzone</button>
       {% endif %}
     </form>
+    {% if cepik_data %}
+    {% if cepik_data.confirmed %}
+    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"
+          title="Raport CEPiK pobrany {{ (cepik_data.fetched_at or '')[:10] }}, po ostatnim ogłoszeniu: tablica i data pierwszej rejestracji zgodne z rejestrem. Szkody i rynek sprawdź osobno.">
+      <i class="bi bi-patch-check me-1"></i>Potwierdzone w CEPiK</span>
+    {% else %}
+    <span class="badge bg-secondary-subtle text-secondary-emphasis border"
+          title="Raport CEPiK z {{ (cepik_data.fetched_at or '')[:10] }} jest starszy niż ostatnie ogłoszenie ({{ (vehicle.last_ad_at or '')[:10] }}): zostanie pobrany ponownie.">
+      <i class="bi bi-arrow-repeat me-1"></i>CEPiK sprzed nowego ogłoszenia</span>
+    {% endif %}
+    {% endif %}
     <a href="/vehicles" class="btn btn-outline-secondary btn-sm ms-auto back-link"><i class="bi bi-arrow-left"></i> Baza VIN-ów</a>
   </div>
 </div>
