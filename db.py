@@ -964,6 +964,15 @@ def init_db():
                                                         WHERE p.vin = vehicles.vin AND p.status = 'approved')""")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(35,'last_ad_at')")
 
+    # ── Migration 36: major damage in the CEPiK report ───────────────────────
+    # 1 when the report lists "Powstanie szkody istotnej" (scripts.fetch_cepik.save_cepik_report).
+    # The partial index serves the Weryfikacja tab of such cars without a damage history entry.
+    if "major_damage" not in {r[1] for r in db.execute("PRAGMA table_info(cepik_reports)").fetchall()}:
+        db.execute("ALTER TABLE cepik_reports ADD COLUMN major_damage INTEGER NOT NULL DEFAULT 0")
+        db.execute("""UPDATE cepik_reports SET major_damage = 1 WHERE events_json LIKE '%"szkoda-istotna"%'""")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_cepik_reports_damage ON cepik_reports(vin) WHERE major_damage = 1")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(36,'cepik_major_damage')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()

@@ -347,6 +347,15 @@ def detect_rollback(conn, vin: str, last_cepik_km: Optional[int]):
     return 0, 0, listing_mileage
 
 
+def major_damage(events_json) -> int:
+    """1 when the report's events list a major damage ("Powstanie szkody istotnej")."""
+    try:
+        events = json.loads(events_json or "[]")
+    except (TypeError, ValueError):
+        return 0
+    return int(any(isinstance(e, dict) and e.get("type") == "szkoda-istotna" for e in events))
+
+
 def save_cepik_report(report: Dict[str, Any], conn) -> bool:
     """Save a CEPiK report to the DB and check for an odometer rollback."""
     vin = report["vin"]
@@ -375,7 +384,7 @@ def save_cepik_report(report: Dict[str, Any], conn) -> bool:
             is_stolen, total_owners,
             last_odometer_km, last_odometer_date,
             odometer_history_json, events_json,
-            odometer_rollback, rollback_diff_km, fetched_at
+            odometer_rollback, rollback_diff_km, major_damage, fetched_at
         ) VALUES (
             ?, ?, ?,
             ?, ?, ?, ?, ?,
@@ -384,7 +393,7 @@ def save_cepik_report(report: Dict[str, Any], conn) -> bool:
             ?, ?,
             ?, ?,
             ?, ?,
-            ?, ?, datetime('now')
+            ?, ?, ?, datetime('now')
         )
     """, (
         report["vin"], report["registration_plate"], report["first_registration_date"],
@@ -394,7 +403,7 @@ def save_cepik_report(report: Dict[str, Any], conn) -> bool:
         report["is_stolen"], report["total_owners"],
         report["last_odometer_km"], report["last_odometer_date"],
         report["odometer_history_json"], report["events_json"],
-        odometer_rollback, rollback_diff_km
+        odometer_rollback, rollback_diff_km, major_damage(report["events_json"])
     ))
 
     # Tag a valid OC and SKP when there are no issues

@@ -279,8 +279,10 @@ def list_verify(issue: str = "marked", page: int = 1) -> str:
     """One page (30 cars, newest ID first) of a Weryfikacja tab: "plate", "cepik", "origin", "notes",
     "damage" (North American origin, no damage entry), "marked" (an ad marked damaged by the portal or
     its text, no damage entry: write the entry from the ad with add_damage_history, or leave a note when
-    the ad does not say what was damaged), "unchecked", or "open" (what reviews left open). Each car
-    with its ad link, what is open on it, its notes and, for "marked", what the marks say."""
+    the ad does not say what was damaged), "cepik_damage" (the CEPiK report lists a major damage, no
+    damage entry: write it with add_damage_history, source "CEPiK"), "unchecked" (neither checked by
+    hand nor confirmed by a current CEPiK report), or "open" (what reviews left open). Each car with its
+    ad link, what is open on it, its notes and, for "marked" and "cepik_damage", what the marks say."""
     if issue != "open" and issue not in verification.VERIFY_ISSUES:
         return f"Nieznana zakładka: {issue}. Są: open, " + ", ".join(verification.VERIFY_ISSUES)
     conn = _db()

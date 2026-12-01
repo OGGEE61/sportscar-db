@@ -1,6 +1,7 @@
 """Checking a car's data by hand: its plate, first registration date, origin market and damage, and the
 "Dane sprawdzone" mark once all of it is checked. Shared by the car's page and the review MCP server
 (scripts/review_mcp.py)."""
+import json
 from datetime import datetime
 
 from validation import is_valid_first_registration_date
@@ -167,8 +168,7 @@ ORIGIN_OPEN_VINS = f"""SELECT vin FROM vehicles WHERE ai_conflict = 1
                          AND ov.origin_checked_at IS NULL AND COALESCE(ov.origin_market, '') NOT IN {NORTH_AMERICA}"""
 
 # What can be left to check on a car: its label and the SQL listing the VINs it applies to. Each
-# reads through an index, except "damage" and "unchecked", which read the vehicles table (a few
-# thousand rows).
+# reads through an index, except "damage", which reads the vehicles table (a few thousand rows).
 VERIFY_ISSUES = {
     "plate": ("Tablica", "SELECT vin FROM plate_review_queue WHERE status = 'pending'"),
     "cepik": ("CEPiK nie zna", """SELECT l.vin FROM cepik_sync_log l JOIN vehicles cv ON cv.vin = l.vin
@@ -190,11 +190,16 @@ VERIFY_ISSUES = {
                                                   WHERE md.dismissed = 0 AND mv.data_checked_at IS NULL
                                                     AND NOT EXISTS (SELECT 1 FROM condition_reports cr
                                                                     WHERE cr.vin = mp.vin AND cr.accident_free = 0)"""),
+    # CEPiK lists a major damage ("Powstanie szkody istotnej") the damage history does not have
+    "cepik_damage": ("Szkoda w CEPiK, bez wpisu", """SELECT r.vin FROM cepik_reports r JOIN vehicles rv ON rv.vin = r.vin
+                                                     WHERE r.major_damage = 1 AND rv.data_checked_at IS NULL
+                                                       AND NOT EXISTS (SELECT 1 FROM condition_reports cr
+                                                                       WHERE cr.vin = r.vin AND cr.accident_free = 0)"""),
     # Neither checked by hand ("Dane sprawdzone") nor confirmed by a current CEPiK report
     "unchecked": ("Niesprawdzone", f"""SELECT uv.vin FROM vehicles uv
                                        WHERE uv.data_checked_at IS NULL AND NOT {cepik_confirmed_sql("uv")}"""),
 }
-# "Do zrobienia" (the default) is what a review left open; the last two are wider lists to go through
+# "Do zrobienia" (the default) is what a review left open; the others are wider lists to go through
 VERIFY_OPEN = ("plate", "cepik", "origin", "notes")
 VERIFY_PER_PAGE = 30
 
@@ -241,7 +246,8 @@ def verify_cars(conn, issue="open", q="", page=1):
                 ORDER BY p.id DESC LIMIT 1) AS ad_url,
                v.vin IN ({VERIFY_ISSUES["cepik"][1]}) AS has_cepik,
                v.vin IN ({VERIFY_ISSUES["damage"][1]}) AS has_damage,
-               v.vin IN ({VERIFY_ISSUES["marked"][1]}) AS has_marked
+               v.vin IN ({VERIFY_ISSUES["marked"][1]}) AS has_marked,
+               v.vin IN ({VERIFY_ISSUES["cepik_damage"][1]}) AS has_cepik_damage
         FROM vehicles v
         WHERE v.vin IN ({cars_sql}){search}
         ORDER BY v.car_id DESC
@@ -264,7 +270,22 @@ def verify_cars(conn, issue="open", q="", page=1):
             WHERE d.dismissed = 0 AND p.vin IN ({", ".join("?" * len(cars))})
         """, [c["vin"] for c in cars]):
             marks.setdefault(m["vin"], []).append(m["reason"])
+    if issue == "cepik_damage" and cars:
+        # What CEPiK says of each damage, for the row: its date, the insurer and what was damaged
+        for r in conn.execute(f"SELECT vin, events_json FROM cepik_reports WHERE vin IN ({', '.join('?' * len(cars))})",
+                              [c["vin"] for c in cars]):
+            marks[r["vin"]] = cepik_damage_events(r["events_json"])
     for c in cars:
         c["notes"] = notes.get(c["vin"], [])
         c["marks"] = marks.get(c["vin"], [])
     return cars, total
+
+
+def cepik_damage_events(events_json):
+    """The major damages ("Powstanie szkody istotnej") a CEPiK report lists, as "date: insurer, categories"."""
+    try:
+        events = json.loads(events_json or "[]")
+    except ValueError:
+        return []
+    return [f"{e.get('date') or '?'}: " + (", ".join(d.get("value") or "" for d in e.get("details") or []) or "bez szczegółów")
+            for e in events if isinstance(e, dict) and e.get("type") == "szkoda-istotna"]

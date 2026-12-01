@@ -187,5 +187,63 @@ class TestRefresh(CepikConfirmedTest):
         self.assertEqual(len(self.queue()), 1)
 
 
+MAJOR_DAMAGE = {"date": "2021-05-03", "name": "Powstanie szkody istotnej", "type": "szkoda-istotna",
+                "details": [{"name": "Nazwa ubezpieczyciela", "value": "HESTIA", "additionalInformation": []},
+                            {"name": "Kategorie", "value": "Uszkodzenie elementów układu nośnego", "additionalInformation": []}]}
+FIRST_REGISTRATION = {"date": "2018-03-14", "name": "Pierwsza rejestracja", "type": "pierwsza-rejestracja", "details": []}
+
+
+class TestCepikDamageTab(CepikConfirmedTest):
+    def save(self, events):
+        """A report saved as a CEPiK sync saves it (major_damage from its events)."""
+        from scripts.fetch_cepik import save_cepik_report
+        report = dict.fromkeys(("registration_plate", "make", "model", "type", "subtype", "registration_status",
+                                "tech_inspection_status", "tech_inspection_until", "has_current_oc",
+                                "insurance_expiry_date", "is_stolen", "total_owners", "last_odometer_km",
+                                "last_odometer_date"))
+        report.update(vin=CAR, first_registration_date="2018-03-14", odometer_history_json="[]",
+                      events_json=json.dumps(events, ensure_ascii=False))
+        conn = db.get_db()
+        save_cepik_report(report, conn)
+        conn.close()
+
+    def tab(self):
+        from webapp.services.verification import verify_cars
+        conn = db.get_db()
+        cars = verify_cars(conn, "cepik_damage")[0]
+        conn.close()
+        return {c["vin"]: c["marks"] for c in cars}
+
+    def test_a_major_damage_without_a_history_entry_is_listed_with_what_cepik_says(self):
+        self.approve_ad("1", "2018-03-14")
+        self.save([FIRST_REGISTRATION])
+        self.assertEqual(self.tab(), {})
+        self.save([FIRST_REGISTRATION, MAJOR_DAMAGE])
+        self.assertEqual(self.tab(), {CAR: ["2021-05-03: HESTIA, Uszkodzenie elementów układu nośnego"]})
+        page = self.client.get("/verify?issue=cepik_damage").get_data(as_text=True)
+        self.assertIn("Szkoda w CEPiK, bez wpisu", page)
+        self.assertIn("HESTIA, Uszkodzenie elementów układu nośnego", page)
+
+    def test_a_damage_history_entry_takes_it_off(self):
+        from webapp.services.verification import add_condition_report
+        self.approve_ad("1", "2018-03-14")
+        self.save([MAJOR_DAMAGE])
+        conn = db.get_db()
+        add_condition_report(conn, CAR, accident_free=0, notes="Szkoda istotna 2021 (CEPiK)")
+        conn.close()
+        self.assertEqual(self.tab(), {})
+
+    def test_the_migration_flags_the_reports_saved_before_it(self):
+        self.approve_ad("1", "2018-03-14")
+        self.save_report(events=[MAJOR_DAMAGE])
+        conn = db.get_db()
+        conn.execute("DROP INDEX idx_cepik_reports_damage")
+        conn.execute("ALTER TABLE cepik_reports DROP COLUMN major_damage")
+        conn.commit()
+        conn.close()
+        db.init_db()
+        self.assertEqual(list(self.tab()), [CAR])
+
+
 if __name__ == "__main__":
     unittest.main()
