@@ -245,5 +245,19 @@ class TestCepikDamageTab(CepikConfirmedTest):
         self.assertEqual(list(self.tab()), [CAR])
 
 
+class TestEventsOnTheCarPage(CepikConfirmedTest):
+    def test_every_event_of_the_report_is_shown(self):
+        self.approve_ad("1", "2018-03-14")
+        owners = [{"date": f"20{y}-02-01", "name": f"Zmiana właściciela {y}", "type": "zmiana-wlasciciela", "details": []}
+                  for y in range(19, 25)]
+        self.save_report(events=[FIRST_REGISTRATION, *owners, MAJOR_DAMAGE])
+        page = self.client.get(f"/vehicle/{CAR}").get_data(as_text=True)
+        self.assertIn("Zdarzenia w CEPiK (8)", page)
+        for ev in owners:
+            self.assertIn(ev["name"], page)
+        self.assertIn("Powstanie szkody istotnej", page)
+        self.assertIn("Nazwa ubezpieczyciela: <strong>HESTIA</strong>", page)
+
+
 if __name__ == "__main__":
     unittest.main()
