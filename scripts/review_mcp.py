@@ -288,7 +288,7 @@ def list_verify(issue: str = "marked", page: int = 1) -> str:
     conn = _db()
     try:
         counts = verification.verify_counts(conn)
-        cars, total = verification.verify_cars(conn, issue, "", max(1, page))
+        cars, total = verification.verify_cars(conn, issue, "", max(1, page), total=counts[issue])
     finally:
         conn.close()
     return json.dumps({

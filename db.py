@@ -973,6 +973,13 @@ def init_db():
     db.execute("CREATE INDEX IF NOT EXISTS idx_cepik_reports_damage ON cepik_reports(vin) WHERE major_damage = 1")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(36,'cepik_major_damage')")
 
+    # ── Migration 37: indexes for the Weryfikacja counts ─────────────────────
+    # "CEPiK nie zna" read the whole sync log and "Z Ameryki, bez szkody" every unchecked car on
+    # each /verify load (webapp.services.verification.VERIFY_ISSUES); these read only their cars.
+    db.execute("CREATE INDEX IF NOT EXISTS idx_cepik_sync_not_found ON cepik_sync_log(vin) WHERE status = 'not_found'")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_vehicles_unchecked_origin ON vehicles(origin_market) WHERE data_checked_at IS NULL")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(37,'verify_indexes')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()
