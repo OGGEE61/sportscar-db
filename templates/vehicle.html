@@ -147,6 +147,17 @@
         <i class="bi bi-check2 me-1"></i>Oznacz dane jako sprawdzone</button>
       {% endif %}
     </form>
+    {% if cepik_data %}
+    {% if cepik_data.confirmed %}
+    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle"
+          title="Raport CEPiK pobrany {{ (cepik_data.fetched_at or '')[:10] }}, po ostatnim ogłoszeniu: tablica i data pierwszej rejestracji zgodne z rejestrem. Szkody i rynek sprawdź osobno.">
+      <i class="bi bi-patch-check me-1"></i>Potwierdzone w CEPiK</span>
+    {% else %}
+    <span class="badge bg-secondary-subtle text-secondary-emphasis border"
+          title="Raport CEPiK z {{ (cepik_data.fetched_at or '')[:10] }} jest starszy niż ostatnie ogłoszenie ({{ (vehicle.last_ad_at or '')[:10] }}): zostanie pobrany ponownie.">
+      <i class="bi bi-arrow-repeat me-1"></i>CEPiK sprzed nowego ogłoszenia</span>
+    {% endif %}
+    {% endif %}
     <a href="/vehicles" class="btn btn-outline-secondary btn-sm ms-auto back-link"><i class="bi bi-arrow-left"></i> Baza VIN-ów</a>
   </div>
 </div>
@@ -494,6 +505,33 @@
               {% endfor %}
             </tbody>
           </table>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Every event of the report (CEPiK "historia pojazdu"), in its order -->
+      {% if cepik_data.events %}
+      <div class="mt-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="text-muted small fw-semibold text-uppercase" style="font-size: 0.7rem;">Zdarzenia w CEPiK ({{ cepik_data.events|length }})</span>
+          <span class="text-muted" style="font-size: 0.7rem;">raport z {{ (cepik_data.fetched_at or '')[:10] }}</span>
+        </div>
+        <div class="ps-2">
+          {% for ev in cepik_data.events %}
+          {% set alarm = ev.type in ('szkoda-istotna', 'kradziez') or 'cofniety' in (ev.type or '') %}
+          <div class="border-start border-2 {{ 'border-danger' if alarm else 'border-primary' }} ps-3 pb-2 position-relative">
+            <div class="position-absolute rounded-circle {{ 'bg-danger' if alarm else 'bg-primary' }}" style="width: 8px; height: 8px; left: -5px; top: 6px;"></div>
+            <div class="d-flex align-items-center gap-2">
+              <span class="badge bg-light text-dark border font-monospace" style="font-size: 0.72rem;">{{ ev.date or '—' }}</span>
+              <strong class="small {{ 'text-danger' if alarm else 'text-dark' }}">{{ ev.name or 'Zdarzenie' }}</strong>
+            </div>
+            {% if ev.details %}
+            <div class="small text-muted mt-1">
+              {% for d in ev.details %}<span class="me-3">{{ d.name }}: <strong>{{ d.value }}</strong></span>{% endfor %}
+            </div>
+            {% endif %}
+          </div>
+          {% endfor %}
         </div>
       </div>
       {% endif %}

@@ -955,6 +955,24 @@ def init_db():
             db.execute(f"ALTER TABLE pending_listings ADD COLUMN {col} INTEGER")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(34,'registered_first_owner')")
 
+    # ── Migration 35: the car's newest ad ────────────────────────────────────
+    # When the car's newest approved ad was first seen (webapp.services.listings). A CEPiK report
+    # fetched since confirms the car ("Potwierdzone w CEPiK"); an older one is fetched again.
+    if "last_ad_at" not in {r[1] for r in db.execute("PRAGMA table_info(vehicles)").fetchall()}:
+        db.execute("ALTER TABLE vehicles ADD COLUMN last_ad_at TEXT")
+        db.execute("""UPDATE vehicles SET last_ad_at = (SELECT MAX(p.scraped_at) FROM pending_listings p
+                                                        WHERE p.vin = vehicles.vin AND p.status = 'approved')""")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(35,'last_ad_at')")
+
+    # ── Migration 36: major damage in the CEPiK report ───────────────────────
+    # 1 when the report lists "Powstanie szkody istotnej" (scripts.fetch_cepik.save_cepik_report).
+    # The partial index serves the Weryfikacja tab of such cars without a damage history entry.
+    if "major_damage" not in {r[1] for r in db.execute("PRAGMA table_info(cepik_reports)").fetchall()}:
+        db.execute("ALTER TABLE cepik_reports ADD COLUMN major_damage INTEGER NOT NULL DEFAULT 0")
+        db.execute("""UPDATE cepik_reports SET major_damage = 1 WHERE events_json LIKE '%"szkoda-istotna"%'""")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_cepik_reports_damage ON cepik_reports(vin) WHERE major_damage = 1")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(36,'cepik_major_damage')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()

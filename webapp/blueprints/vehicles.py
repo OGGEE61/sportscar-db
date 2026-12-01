@@ -442,6 +442,8 @@ def vehicle_detail(vin):
             c_dict = dict(cepik_row)
             c_dict["odometer_history"] = json.loads(c_dict["odometer_history_json"]) if c_dict.get("odometer_history_json") else []
             c_dict["events"] = json.loads(c_dict["events_json"]) if c_dict.get("events_json") else []
+            # "Potwierdzone w CEPiK" (webapp.services.verification.cepik_confirmed_sql)
+            c_dict["confirmed"] = (c_dict["fetched_at"] or "") >= (vehicle["last_ad_at"] or "")
             cepik_data = c_dict
     except Exception:
         cepik_data = None

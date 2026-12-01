@@ -181,14 +181,21 @@ def _approve_listing(conn, listing, overrides=None):
     hint_market, hint_reasons = north_american_equipment(listing.get("raw_description"))
     hint = "Kody wyposażenia z ogłoszenia: " + "; ".join(hint_reasons) if hint_market else None
 
-    # An origin market a person decided on /review/origins (origin_checked_at) is not overwritten
+    # An origin market a person decided on /review/origins (origin_checked_at) is not overwritten.
+    # A newer ad's first registration date replaces the car's, except: the date CEPiK confirmed (the
+    # car has a report) stays, and a 1 January date (often an ad giving only the year) does not replace
+    # another date. 1 January is still kept when the car has no date: for an import whose foreign
+    # registration is known only by year, CEPiK itself holds 1 January.
+    # last_ad_at is when the car's newest ad was first seen. An ad newer than the car's check
+    # ("Dane sprawdzone") takes the check back: the car may have changed since (a new owner, a crash),
+    # and newer than its CEPiK report, it has the report fetched again (scripts.fetch_cepik.cars_to_check).
     conn.execute("""
         INSERT INTO vehicles
           (vin, make, model, variant, year, body_type,
            engine_cc, engine_cyl, power_hp, fuel_type, drivetrain, transmission,
            color_ext, color_int, equipment, registration_plate, first_registration_date, origin_market,
-           vin_status, source_method, origin_hint_market, origin_hint)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+           vin_status, source_method, origin_hint_market, origin_hint, last_ad_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(vin) DO UPDATE SET
           make        = COALESCE(excluded.make, make),
           model       = COALESCE(excluded.model, model),
@@ -201,13 +208,20 @@ def _approve_listing(conn, listing, overrides=None):
           drivetrain  = COALESCE(excluded.drivetrain, drivetrain),
           transmission= COALESCE(excluded.transmission, transmission),
           registration_plate = COALESCE(excluded.registration_plate, registration_plate),
-          first_registration_date = COALESCE(excluded.first_registration_date, first_registration_date),
+          first_registration_date = CASE
+              WHEN COALESCE(excluded.first_registration_date, '') = '' THEN first_registration_date
+              WHEN COALESCE(first_registration_date, '') = '' THEN excluded.first_registration_date
+              WHEN EXISTS (SELECT 1 FROM cepik_reports cr WHERE cr.vin = vehicles.vin) THEN first_registration_date
+              WHEN excluded.first_registration_date LIKE '%-01-01' THEN first_registration_date
+              ELSE excluded.first_registration_date END,
           origin_market = CASE WHEN origin_checked_at IS NULL
                                THEN COALESCE(excluded.origin_market, origin_market) ELSE origin_market END,
           color_int   = COALESCE(excluded.color_int, color_int),
           equipment   = COALESCE(excluded.equipment, equipment),
           origin_hint_market = COALESCE(excluded.origin_hint_market, origin_hint_market),
           origin_hint = COALESCE(excluded.origin_hint, origin_hint),
+          last_ad_at  = CASE WHEN excluded.last_ad_at > COALESCE(last_ad_at, '') THEN excluded.last_ad_at ELSE last_ad_at END,
+          data_checked_at = CASE WHEN excluded.last_ad_at > data_checked_at THEN NULL ELSE data_checked_at END,
           updated_at  = datetime('now')
     """, (
         vin,
@@ -232,6 +246,7 @@ def _approve_listing(conn, listing, overrides=None):
         f"scraper-{listing['source']}",
         hint_market,
         hint,
+        listing["scraped_at"],
     ))
 
     conn.execute("""

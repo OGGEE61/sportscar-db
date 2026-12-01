@@ -279,8 +279,10 @@ def list_verify(issue: str = "marked", page: int = 1) -> str:
     """One page (30 cars, newest ID first) of a Weryfikacja tab: "plate", "cepik", "origin", "notes",
     "damage" (North American origin, no damage entry), "marked" (an ad marked damaged by the portal or
     its text, no damage entry: write the entry from the ad with add_damage_history, or leave a note when
-    the ad does not say what was damaged), "unchecked", or "open" (what reviews left open). Each car
-    with its ad link, what is open on it, its notes and, for "marked", what the marks say."""
+    the ad does not say what was damaged), "cepik_damage" (the CEPiK report lists a major damage, no
+    damage entry: write it with add_damage_history, source "CEPiK"), "unchecked" (neither checked by
+    hand nor confirmed by a current CEPiK report), or "open" (what reviews left open). Each car with its
+    ad link, what is open on it, its notes and, for "marked" and "cepik_damage", what the marks say."""
     if issue != "open" and issue not in verification.VERIFY_ISSUES:
         return f"Nieznana zakładka: {issue}. Są: open, " + ", ".join(verification.VERIFY_ISSUES)
     conn = _db()
@@ -355,8 +357,10 @@ def _by_vin(conn, sql, vins):
 @server.tool(annotations=READ)
 def list_cars_to_check(limit: int = 10, offset: int = 0) -> str:
     """Cars with an approved ad whose data (plate, first registration date, origin, damage) nobody has
-    checked yet, newest first, each with what stands out: no plate or a pending /plates card, no date
-    or only a year, no origin or Bielik disagreeing, damage marks and damage history."""
+    checked yet and no CEPiK report fetched after the newest ad confirms, newest first, each with what
+    stands out: no plate or a pending /plates card, no date or only a year, no origin or Bielik
+    disagreeing, damage marks and damage history. A car CEPiK confirms can still need its damage or
+    origin checked: see list_verify (damage, marked, cepik_damage, origin)."""
     conn = _db()
     try:
         cars, total = verification.cars_to_check(conn, max(1, min(limit, 50)), max(0, offset))
