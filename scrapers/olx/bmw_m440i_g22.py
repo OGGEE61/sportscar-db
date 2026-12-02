@@ -18,7 +18,7 @@ from olx._common import olx_url
 CONFIG = dataclasses.replace(
     OTOMOTO,
     source   = "olx",
-    list_url = olx_url('bmw', ['4-es-sorozat'], year_from=2020, power_from=350, power_to=420, size_from=2900, size_to=3100),
+    list_url = olx_url('bmw', ['seria-4'], year_from=2020, power_from=350, power_to=420, size_from=2900, size_to=3100),
     skip_otomoto_hosted = True,
 )
 
