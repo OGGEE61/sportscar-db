@@ -513,9 +513,9 @@ class TestPager(ScrapingTestCase):
 
 
 class FakeResp:
-    def __init__(self, status=200, data=None):
+    def __init__(self, status=200, data=None, text="<html></html>"):
         self.status_code = status
-        self.text = "<html></html>"
+        self.text = text
         self._data = data or {}
 
     def json(self):
@@ -575,7 +575,8 @@ class TestOlxSkipsOtomotoHosted(unittest.TestCase):
         api = mock.MagicMock()
         api.post.side_effect = lambda url, **kw: FakeResp(200, {"known": {}, "tag": "pending", "marked": 0})
         with mock.patch.object(base_scraper, "load_cookies", return_value={}), \
-             mock.patch.object(base_scraper.requests, "get", side_effect=lambda *a, **k: FakeResp(200)), \
+             mock.patch.object(base_scraper.requests, "get",
+                               side_effect=lambda *a, **k: FakeResp(200, text="Znaleźliśmy 4 ogłoszenia")), \
              mock.patch.object(base_scraper, "_parse_olx_cards", side_effect=pages), \
              mock.patch.object(base_scraper, "fetch_detail", return_value={}) as detail, \
              mock.patch.object(base_scraper, "_API_SESSION", api), \
@@ -584,6 +585,46 @@ class TestOlxSkipsOtomotoHosted(unittest.TestCase):
         self.assertEqual([r["source_listing_id"] for r in results], ["id3"])
         self.assertEqual(detail.call_count, 1)
         self.assertTrue(any("mark_removed" in c.args[0] for c in api.post.call_args_list))
+
+
+class TestOlxEmptySearch(unittest.TestCase):
+    """An empty OLX search shows site-wide recommended ads (shoes, toys, furniture), a fresh
+    set on every page: on 2026-12-01 a wrong model slug stored 6069 of them as M440i ads."""
+    CFG = base_scraper.ScraperConfig(make="BMW", model="Seria 4", variant="M440i G22", source="olx",
+                                     list_url="https://www.olx.pl/x/?page={page}", detail_delay=0)
+
+    def run_page(self, text):
+        api = mock.MagicMock()
+        api.post.side_effect = lambda url, **kw: FakeResp(200, {"known": {}, "tag": "pending", "marked": 0})
+        with mock.patch.object(base_scraper, "load_cookies", return_value={}), \
+             mock.patch.object(base_scraper.requests, "get", side_effect=lambda *a, **k: FakeResp(200, text=text)), \
+             mock.patch.object(base_scraper, "_parse_olx_cards", return_value=[_card(1), _card(2)]), \
+             mock.patch.object(base_scraper, "fetch_detail", return_value={}) as detail, \
+             mock.patch.object(base_scraper, "_API_SESSION", api), \
+             mock.patch.object(base_scraper.time, "sleep"):
+            results = base_scraper.run(self.CFG)
+        log = next(c for c in api.post.call_args_list if c.args[0].endswith("/api/log_run"))
+        return results, detail, log.kwargs["json"]["status"]
+
+    def test_recommended_ads_of_an_empty_search_are_not_stored(self):
+        results, detail, status = self.run_page(
+            '<p class="x">Nie znaleźliśmy żadnych wyników, ale poniżej znajdziesz ogłoszenia powiązane</p>')
+        self.assertEqual((results, detail.call_count, status), ([], 0, "success"))
+
+    def test_page_without_a_result_count_stops_as_partial(self):
+        results, detail, status = self.run_page("<html></html>")
+        self.assertEqual((results, detail.call_count, status), ([], 0, "partial"))
+
+    def test_result_count(self):
+        self.assertEqual(base_scraper._olx_result_count("Znaleźliśmy  87 ogłoszeń"), 87)
+        self.assertEqual(base_scraper._olx_result_count("Znaleźliśmy ponad 1\xa0000 ogłoszeń"), 1000)
+        self.assertEqual(base_scraper._olx_result_count("<p>Nie znaleźliśmy żadnych wyników, ale</p>"), 0)
+        self.assertIsNone(base_scraper._olx_result_count("<html></html>"))
+        # every OLX page embeds the sentence in its translations: that is not an empty search
+        i18n = '\\"filters.noResults\\":\\"Nie znaleźliśmy żadnych wyników\\"'
+        self.assertEqual(base_scraper._olx_result_count(
+            '<span data-testid="total-count">Znaleźliśmy  3 ogłoszenia</span>' + i18n), 3)
+        self.assertIsNone(base_scraper._olx_result_count(i18n))
 
 
 class TestOlxRunner(unittest.TestCase):
