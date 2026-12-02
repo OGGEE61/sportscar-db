@@ -4,6 +4,7 @@
 import json
 from datetime import datetime
 
+from db import real_vin_sql
 from validation import is_valid_first_registration_date
 
 
@@ -77,13 +78,14 @@ def cars_to_check(conn, limit, offset=0):
     """Cars with an approved ad whose data nobody has checked yet and no CEPiK report confirms, newest
     first, and how many there are. Both read through idx_vehicles_unchecked (plus a report lookup a car),
     so a page costs about `limit` rows plus the count."""
-    total = conn.execute(f"SELECT COUNT(*) FROM vehicles v WHERE v.data_checked_at IS NULL AND NOT {cepik_confirmed_sql()}").fetchone()[0]
+    total = conn.execute(f"SELECT COUNT(*) FROM vehicles v WHERE v.data_checked_at IS NULL AND {real_vin_sql('v')} "
+                         f"AND NOT {cepik_confirmed_sql()}").fetchone()[0]
     cars = conn.execute(f"""
         SELECT v.car_id, v.vin, v.make, v.model, v.variant, v.year, v.registration_plate, v.first_registration_date,
                v.origin_market, v.ai_suggested_market, v.ai_conflict, v.created_at,
                v.origin_hint_market, v.origin_hint, v.origin_checked_at
         FROM vehicles v
-        WHERE v.data_checked_at IS NULL AND v.vin NOT LIKE 'PLH%' AND v.vin NOT LIKE 'UNVERIFIED%'
+        WHERE v.data_checked_at IS NULL AND {real_vin_sql('v')}
           AND NOT {cepik_confirmed_sql()}
           AND EXISTS (SELECT 1 FROM pending_listings p WHERE p.vin = v.vin AND p.status = 'approved')
         ORDER BY v.created_at DESC
@@ -163,9 +165,10 @@ def origin_open_sql(a="v"):
 
 
 # The same as a set of VINs, through the two partial indexes (an OR would read the whole table)
-ORIGIN_OPEN_VINS = f"""SELECT vin FROM vehicles WHERE ai_conflict = 1
+ORIGIN_OPEN_VINS = f"""SELECT vin FROM vehicles WHERE ai_conflict = 1 AND {real_vin_sql()}
                        UNION SELECT ov.vin FROM vehicles ov WHERE ov.origin_hint_market IS NOT NULL
-                         AND ov.origin_checked_at IS NULL AND COALESCE(ov.origin_market, '') NOT IN {NORTH_AMERICA}"""
+                         AND ov.origin_checked_at IS NULL AND COALESCE(ov.origin_market, '') NOT IN {NORTH_AMERICA}
+                         AND {real_vin_sql('ov')}"""
 
 # What can be left to check on a car: its label and the SQL listing the VINs it applies to. Each
 # reads through an index (migration 37 for "cepik" and "damage"); "marked" reads damaged_listings.
@@ -208,11 +211,15 @@ def _verify_set(issue):
     return " UNION ".join(VERIFY_ISSUES[i][1] for i in VERIFY_OPEN) if issue == "open" else VERIFY_ISSUES[issue][1]
 
 
+# Cars without a VIN are not checked (no CEPiK lookup, no VIN to search by): left out of every issue
+_REAL = real_vin_sql("v")
+
+
 def verify_counts(conn):
     """How many cars each issue of the Weryfikacja page has, and "open" (any of VERIFY_OPEN), in one query."""
     keys = ["open", *VERIFY_ISSUES]
     row = conn.execute("SELECT " + ", ".join(
-        f"(SELECT COUNT(*) FROM vehicles c WHERE c.vin IN ({_verify_set(k)})) AS {k}" for k in keys)).fetchone()
+        f"(SELECT COUNT(*) FROM vehicles v WHERE v.vin IN ({_verify_set(k)}) AND {_REAL}) AS {k}" for k in keys)).fetchone()
     return {k: row[k] or 0 for k in keys}
 
 
@@ -241,9 +248,10 @@ def verify_cars(conn, issue="open", q="", page=1, total=None):
     cars_sql = _verify_set(issue)
     search, params = verify_search_sql(q)
     if total is None or search:
-        total = conn.execute(f"SELECT COUNT(*) FROM vehicles v WHERE v.vin IN ({cars_sql}){search}", params).fetchone()[0]
+        total = conn.execute(f"SELECT COUNT(*) FROM vehicles v WHERE v.vin IN ({cars_sql}) AND {_REAL}{search}",
+                             params).fetchone()[0]
     vins = [r[0] for r in conn.execute(f"""
-        SELECT v.vin FROM vehicles v WHERE v.vin IN ({cars_sql}){search}
+        SELECT v.vin FROM vehicles v WHERE v.vin IN ({cars_sql}) AND {_REAL}{search}
         ORDER BY v.car_id DESC LIMIT ? OFFSET ?
     """, (*params, VERIFY_PER_PAGE, (max(page, 1) - 1) * VERIFY_PER_PAGE)).fetchall()]
     if not vins:

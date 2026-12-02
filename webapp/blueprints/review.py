@@ -1,11 +1,11 @@
 import json
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
-from db import get_db, make_placeholder_vin
+from db import get_db
 from webapp.helpers import damage_reason_sql, is_plausible_vin
 from webapp.services import verification
 from webapp.services.listings import _approve_listing
-from validation import MARKETS, ORIGIN_UNKNOWN
+from validation import MARKETS, ORIGIN_UNKNOWN, vin_fits_make
 
 bp = Blueprint("review", __name__)
 
@@ -279,18 +279,22 @@ def review_bulk_approve():
 
 @bp.route("/review/pending_with_vin")
 def review_pending_with_vin():
-    """Ids of pending listings with a plausible VIN, for "Approve all with VIN".
-
-    The counterpart of bulk_reject_novin (same check, same source filter). The page approves them
-    one by one through review_approve, as "Approve selected" does, so no request runs long.
+    """Ids of pending listings with a real VIN (plausible, of the ad's make), for "Approve all with
+    VIN"; with ?without=1 the others, for "Approve all without VIN": they become cars without a VIN
+    (_approve_listing), except an Otomoto VIN still behind "Show VIN", which the reveal job fills in.
+    The page approves them one by one through review_approve, as "Approve selected" does, so no
+    request runs long. Same source filter as the page.
     """
     src_sql, src_params = _source_scope()
+    without = request.args.get("without") == "1"
     conn = get_db()
     pending = conn.execute(
-        f"SELECT id, vin FROM pending_listings WHERE status='pending'{src_sql} ORDER BY scraped_at DESC",
-        src_params).fetchall()
+        f"SELECT id, vin, make, source, vin_confidence FROM pending_listings WHERE status='pending'{src_sql} "
+        "ORDER BY scraped_at DESC", src_params).fetchall()
     conn.close()
-    return {"ids": [p["id"] for p in pending if is_plausible_vin(p["vin"])]}
+    has_vin = lambda p: is_plausible_vin(p["vin"]) and vin_fits_make(p["vin"], p["make"])
+    return {"ids": [p["id"] for p in pending
+                    if (not has_vin(p) and not vin_awaits_reveal(p) if without else has_vin(p))]}
 
 
 def vin_awaits_reveal(listing) -> bool:
@@ -312,52 +316,6 @@ def _flash_skipped(skipped):
     if skipped:
         flash(f"Pominięto {skipped}: VIN jest w ogłoszeniu za „Pokaż VIN” i czeka na odsłonięcie. "
               "Te ogłoszenia zostają w Kolejce.", "warning")
-
-
-@bp.route("/review/bulk_reject_novin", methods=["POST"])
-def review_bulk_reject_novin():
-    src_sql, src_params = _source_scope()
-    conn = get_db()
-    pending = conn.execute(
-        f"SELECT id, vin, source, vin_confidence FROM pending_listings WHERE status='pending'{src_sql}",
-        src_params).fetchall()
-    count = waiting = 0
-    for p in pending:
-        if is_plausible_vin(p["vin"]):
-            continue
-        if vin_awaits_reveal(p):
-            waiting += 1
-            continue
-        conn.execute("UPDATE pending_listings SET status='rejected', review_notes='Missing/Invalid VIN' WHERE id=?", (p["id"],))
-        count += 1
-    conn.commit()
-    conn.close()
-    flash(f"Odrzucono {count} ogłoszeń bez VIN-u lub z błędnym VIN-em."
-          + (f" Pominięto {waiting}: VIN jest w ogłoszeniu za „Pokaż VIN” i czeka na odsłonięcie." if waiting else ""),
-          "success")
-    return redirect(url_for("review.review_queue", source=request.args.get("source") or None))
-
-
-@bp.route("/review/bulk_reject_approved_novin", methods=["POST"])
-def review_bulk_reject_approved_novin():
-    src_sql, src_params = _source_scope()
-    conn = get_db()
-    approved = conn.execute(
-        f"SELECT id, vin, source, source_listing_id FROM pending_listings WHERE status='approved'{src_sql}",
-        src_params).fetchall()
-    count = 0
-    for p in approved:
-        if not is_plausible_vin(p["vin"]):
-            # Also clean up the vehicle profile that got created using the placeholder VIN
-            placeholder = make_placeholder_vin(p["source"] or "olx", p["source_listing_id"] or str(p["id"]))
-            conn.execute("DELETE FROM vehicles WHERE vin=?", (placeholder,))
-            
-            conn.execute("UPDATE pending_listings SET status='rejected', review_notes='Missing/Invalid VIN - Retroactively Rejected' WHERE id=?", (p["id"],))
-            count += 1
-    conn.commit()
-    conn.close()
-    flash(f"Odrzucono {count} zatwierdzonych ogłoszeń bez poprawnego VIN-u i usunięto profile ich aut.", "success")
-    return redirect(url_for("review.review_queue", status="approved", source=request.args.get("source") or None))
 
 
 @bp.route("/review/bulk_reject", methods=["POST"])

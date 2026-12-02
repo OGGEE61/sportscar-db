@@ -28,8 +28,11 @@ except ImportError:
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "sportscar_market.db")
 
-# A car whose VIN is real, not a placeholder standing in for one (PLH…, UNVERIFIED…)
-REAL_VIN_SQL = "vin NOT LIKE 'PLH%' AND vin NOT LIKE 'UNVERIFIED%'"
+def real_vin_sql(alias=""):
+    """SQL condition: the car's VIN is real, not a placeholder standing in for one (PLH…, UNVERIFIED…).
+    A car without a VIN cannot be checked in CEPiK or by its VIN, so the checking queues skip it."""
+    col = f"{alias}.vin" if alias else "vin"
+    return f"({col} NOT LIKE 'PLH%' AND {col} NOT LIKE 'UNVERIFIED%')"
 
 # Shared keep-alive session: avoids a new TLS handshake for every D1 query
 _D1_SESSION = _http.Session()
@@ -888,10 +891,10 @@ def init_db():
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(30,'data_checked')")
 
     # ── Migration 31: the car's ID ───────────────────────────────────────────
-    # A short number to find a car by (the VIN base's search, the review MCP server). Only cars
-    # with a real VIN get one: a placeholder (PLH…, UNVERIFIED…) gets it once resolved. The trigger
+    # A short number to find a car by (the VIN base's search, the review MCP server). Every car gets
+    # one, a car without a VIN (placeholder, UNVERIFIED…) too, so that it can be named. The trigger
     # numbers every new car whichever path inserts it; resolve_placeholder() carries the number over
-    # to the corrected VIN. The UPDATE numbers the cars that have none, oldest first; it runs on
+    # to the corrected VIN (merged into a car that already has the VIN, it keeps that car's number). The UPDATE numbers the cars that have none, oldest first; it runs on
     # every init_db, so a car left without an ID is caught there too.
     if "car_id" not in {r[1] for r in db.execute("PRAGMA table_info(vehicles)").fetchall()}:
         db.execute("ALTER TABLE vehicles ADD COLUMN car_id INTEGER")
@@ -900,14 +903,14 @@ def init_db():
         UPDATE vehicles SET car_id = n.car_id
         FROM (SELECT vin, (SELECT COALESCE(MAX(car_id), 0) FROM vehicles)
                           + ROW_NUMBER() OVER (ORDER BY created_at, vin) AS car_id
-              FROM vehicles WHERE car_id IS NULL AND {REAL_VIN_SQL}) AS n
+              FROM vehicles WHERE car_id IS NULL) AS n
         WHERE vehicles.vin = n.vin
     """)
     db.execute("DROP TRIGGER IF EXISTS trg_vehicles_car_id")
     db.execute("""
         CREATE TRIGGER trg_vehicles_car_id
         AFTER INSERT ON vehicles
-        WHEN NEW.car_id IS NULL AND NEW.vin NOT LIKE 'PLH%' AND NEW.vin NOT LIKE 'UNVERIFIED%'
+        WHEN NEW.car_id IS NULL
         BEGIN
             UPDATE vehicles SET car_id = (SELECT COALESCE(MAX(car_id), 0) + 1 FROM vehicles) WHERE vin = NEW.vin;
         END""")
@@ -999,12 +1002,14 @@ def make_placeholder_vin(source: str, source_listing_id: str) -> str:
 def resolve_placeholder(old_vin: str, new_vin: str,
                          reason: str = "placeholder resolved",
                          corrected_by: str = "manual",
-                         source_method: str = "manual"):
+                         source_method: str = "manual",
+                         conn=None):
     """
-    Re-key all data from a placeholder VIN to a real/corrected VIN.
-    FK cascade handles child tables; the correction is fully logged.
+    Re-key all data from a placeholder VIN to a real/corrected VIN (or merge it into the car that
+    already has that VIN). FK cascade handles child tables; the correction is fully logged.
+    conn: a connection to work in (committed here, left open); without one, its own is opened.
     """
-    db = get_db()
+    db = conn or get_db()
     try:
         row = db.execute("SELECT * FROM vehicles WHERE vin=?", (old_vin,)).fetchone()
         if not row:
@@ -1055,7 +1060,8 @@ def resolve_placeholder(old_vin: str, new_vin: str,
         """, (old_vin, new_vin, reason, corrected_by, source_method))
         db.commit()
     finally:
-        db.close()
+        if conn is None:
+            db.close()
 
 
 if __name__ == "__main__":

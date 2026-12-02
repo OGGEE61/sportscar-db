@@ -3,7 +3,7 @@ from webapp.helpers import is_valid_registration_plate, safe_float, safe_int
 from webapp.regions import CITY_TO_REGION
 from webapp.model_catalog import assign_model_id
 from webapp.services.plates import normalize_plate
-from validation import north_american_equipment
+from validation import is_plausible_vin, north_american_equipment, vin_fits_make
 def infer_vehicle_specs(make, model, variant="", raw_title=""):
     """Infer known model specs for performance cars if fields are empty."""
     text = f"{make or ''} {model or ''} {variant or ''} {raw_title or ''}".lower()
@@ -126,13 +126,6 @@ def _approve_listing(conn, listing, overrides=None):
     if not overrides:
         enriched = _enrich_otomoto_ad(listing.get("source_url"))
 
-    vin = (overrides.get("vin") or listing["vin"] or "").strip().upper()
-    if not vin or len(vin) != 17:
-        vin = make_placeholder_vin(
-            listing["source"] or "olx",
-            listing["source_listing_id"] or str(listing["id"])
-        )
-
     def _get(key, cast=None):
         val = overrides.get(key)
         if not val and key in listing.keys():
@@ -142,6 +135,16 @@ def _approve_listing(conn, listing, overrides=None):
         if val is None or val == "":
             return None
         return cast(val) if cast else val
+
+    # An ad without a real VIN (none, a fake one, one of another make) becomes a car without a VIN:
+    # a placeholder for this ad, kept with its sightings and price history. When the ad later shows
+    # its VIN, the car moves to it (api_ingest_pending, db.resolve_placeholder).
+    vin = (overrides.get("vin") or listing["vin"] or "").strip().upper()
+    if not (is_plausible_vin(vin) and vin_fits_make(vin, _get("make"))):
+        vin = make_placeholder_vin(
+            listing["source"] or "olx",
+            listing["source_listing_id"] or str(listing["id"])
+        )
 
     raw_title = listing["raw_title"] if "raw_title" in listing.keys() else ""
     inferred = infer_vehicle_specs(
@@ -275,9 +278,9 @@ def _approve_listing(conn, listing, overrides=None):
 
     conn.execute("""
         UPDATE pending_listings
-        SET status='approved', reviewed_at=datetime('now'), review_notes=?
+        SET status='approved', reviewed_at=datetime('now'), review_notes=?, vin=?
         WHERE id=?
-    """, (overrides.get("notes"), listing["id"]))
+    """, (overrides.get("notes"), vin, listing["id"]))
 
     local_photo = listing["local_photo"] if "local_photo" in listing.keys() else None
     if local_photo:
