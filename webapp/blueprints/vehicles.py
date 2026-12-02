@@ -141,7 +141,9 @@ def _vehicles_page(favorites_only: bool):
         params += [f"%{q}%"] * 4 + [f"%{q.replace(' ', '').upper()}%"]
     if make:
         wheres.append("v.make = ?"); params.append(make)
-    if status:
+    if status == "real":    # every car with a VIN (verified or not), the cars without one left out
+        wheres.append("v.vin_status != 'placeholder'")
+    elif status:
         wheres.append("v.vin_status = ?"); params.append(status)
     if source:
         wheres.append("v.vin IN (SELECT vin FROM listing_observations WHERE source = ?)"); params.append(source)

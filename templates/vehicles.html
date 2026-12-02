@@ -41,7 +41,8 @@
       <option value="">Wszystkie statusy VIN</option>
       <option value="verified"    {% if status=='verified'    %}selected{% endif %}>Zweryfikowany</option>
       <option value="unverified"  {% if status=='unverified'  %}selected{% endif %}>Niezweryfikowany</option>
-      <option value="placeholder" {% if status=='placeholder' %}selected{% endif %}>Tymczasowy</option>
+      <option value="placeholder" {% if status=='placeholder' %}selected{% endif %}>Bez VIN-u</option>
+      <option value="real"        {% if status=='real'        %}selected{% endif %}>Z VIN-em</option>
     </select>
   </div>
   <div class="col-md-1">

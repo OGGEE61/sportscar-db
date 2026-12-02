@@ -150,5 +150,37 @@ class TestQueues(NoVinCase):
         self.assertEqual(set(counts.values()), {0})
 
 
+class TestPages(NoVinCase):
+    def setUp(self):
+        super().setUp()
+        from webapp.model_catalog import DEFAULT_MODEL_ID
+        self.model = DEFAULT_MODEL_ID
+        conn = db.get_db()
+        for vin, sid in ((VIN, "1"), (PLH, "2")):
+            conn.execute("INSERT INTO vehicles (vin, make, model, year, model_id, vin_status) VALUES (?, 'BMW', 'M3', 2018, ?, ?)",
+                         (vin, self.model, "placeholder" if vin == PLH else "unverified"))
+            conn.execute("INSERT INTO listing_observations (vin, source, source_listing_id, price_pln, mileage_km, observed_at) "
+                         "VALUES (?, 'otomoto', ?, 200000, 50000, '2026-12-01')", (vin, sid))
+        conn.commit()
+        conn.close()
+
+    def test_models_show_cars_without_a_vin_on_request(self):
+        page = self.client.get(f"/models?model={self.model}").get_data(as_text=True)
+        self.assertIn("+ 1 bez VIN-u", page)
+        self.assertNotIn(f"/vehicle/{PLH}", page)
+        page = self.client.get(f"/models?model={self.model}&vin=all").get_data(as_text=True)
+        self.assertIn("w tym 1 bez VIN-u", page)
+        self.assertIn(f"/vehicle/{PLH}", page)
+        self.assertIn('name="vin" value="all"', page)      # the engine filter keeps the choice
+
+    def test_the_vin_base_filters_and_labels_them(self):
+        page = self.client.get("/vehicles?status=real").get_data(as_text=True)
+        self.assertIn(VIN, page)
+        self.assertNotIn(f"/vehicle/{PLH}", page)
+        page = self.client.get("/vehicles?status=placeholder").get_data(as_text=True)
+        self.assertIn(f"/vehicle/{PLH}", page)
+        self.assertIn("bez VIN-u", page)
+
+
 if __name__ == "__main__":
     unittest.main()

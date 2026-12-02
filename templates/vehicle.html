@@ -130,7 +130,7 @@
           onchange="this.form.submit()">
         <option value="unverified" class="bg-white text-dark" {% if vehicle.vin_status == 'unverified' %}selected{% endif %}>VIN niezweryfikowany</option>
         <option value="verified" class="bg-white text-dark" {% if vehicle.vin_status == 'verified' %}selected{% endif %}>VIN zweryfikowany</option>
-        <option value="placeholder" class="bg-white text-dark" {% if vehicle.vin_status == 'placeholder' %}selected{% endif %}>VIN tymczasowy</option>
+        <option value="placeholder" class="bg-white text-dark" {% if vehicle.vin_status == 'placeholder' %}selected{% endif %}>Bez VIN-u</option>
       </select>
     </form>
     {# Plate, first registration date, origin and damage checked by hand (or with the review MCP server) #}

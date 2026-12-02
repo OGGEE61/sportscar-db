@@ -2,7 +2,7 @@ import os
 import time
 
 from flask import Blueprint, current_app, jsonify, make_response, redirect, render_template, request, url_for
-from db import get_db
+from db import get_db, is_placeholder_vin, real_vin_sql
 from webapp import _inject_notifications, invalidate_notifications
 from webapp.services.stored_cache import stored
 from webapp.helpers import (CC_MAX, CC_MIN, CC_STEP, FUELS, car_flags_sql, car_visible_sql, damage_history_sql, damaged_ad_sql, engine_filter,
@@ -179,7 +179,7 @@ def _load_summary():
             COUNT(DISTINCT CASE WHEN o.excluded_reason IS NULL THEN o.source_listing_id END)        AS unique_ads,
             AVG(CASE WHEN o.excluded_reason IS NULL AND o.removed_at IS NULL AND o.price_pln > 0
                       AND NOT """ + damaged_ad_sql("o") + """ THEN o.price_pln END)                  AS avg_price,
-            (SELECT COUNT(*) FROM vehicles)                                                          AS total_vins
+            (SELECT COUNT(*) FROM vehicles WHERE """ + real_vin_sql() + """)                                AS total_vins
         FROM listing_observations o
     """).fetchone()
     stats = {
@@ -356,6 +356,17 @@ def model_analytics():
         rows = conn.execute(base_sql.format(condition=f"({rule}){extra}"), engine_params).fetchall()
     # Newest observation first (the page's default sort; the table headers re-sort in the browser)
     vehicles = sorted((dict(r) for r in rows), key=lambda v: v.get("observed_at") or "", reverse=True)
+    # Cars without a VIN (ads that give none) are shown on ?vin=all. Left out by default: without a VIN
+    # one car listed on two sites cannot be told from two cars, so they may count twice.
+    with_no_vin = request.args.get("vin") == "all"
+    for v in vehicles:
+        v["no_vin"] = is_placeholder_vin(v["vin"])
+    no_vin_count = sum(v["no_vin"] for v in vehicles)
+    if not with_no_vin:
+        vehicles = [v for v in vehicles if not v["no_vin"]]
+    vin_args = {k: val for k, val in request.args.items() if k != "vin"}
+    vin_links = {"vin": url_for("dashboard.model_analytics", **vin_args),
+                 "all": url_for("dashboard.model_analytics", **vin_args, vin="all")}
 
     # Annotate region codes and names for mapping & filtering
     region_counts = {}
@@ -388,6 +399,7 @@ def model_analytics():
         "max_price": round(max(prices)) if prices else 0,
         "avg_mileage": round(statistics.mean(mileages)) if mileages else 0,
         "median_mileage": round(statistics.median(mileages)) if mileages else 0,
+        "no_vin": no_vin_count,
     }
 
     # Price vs Mileage scatter data
@@ -401,6 +413,7 @@ def model_analytics():
                 "year": v.get("year", ""),
                 "title": v.get("title") or (f"{v['make']} {v['model']}"),
                 "url": f"/vehicle/{v['vin']}",
+                "no_vin": v["no_vin"],
             })
 
     # Price brackets (5 bins)
@@ -442,6 +455,7 @@ def model_analytics():
         fuel=fuel, cc_from=cc_from, cc_to=cc_to, fuels=FUELS, cc_min=CC_MIN, cc_max=CC_MAX, cc_step=CC_STEP,
         stats=stats,
         vehicles=vehicles,
+        with_no_vin=with_no_vin, vin_links=vin_links,
         scatter_data=script_json(scatter_data),
         scatter_trend=script_json(trend_line([(d["x"], d["y"]) for d in scatter_data])),
         hist_labels=script_json(hist_labels),

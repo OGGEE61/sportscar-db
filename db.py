@@ -34,6 +34,11 @@ def real_vin_sql(alias=""):
     col = f"{alias}.vin" if alias else "vin"
     return f"({col} NOT LIKE 'PLH%' AND {col} NOT LIKE 'UNVERIFIED%')"
 
+
+def is_placeholder_vin(vin) -> bool:
+    """The Python twin of real_vin_sql(): True for a placeholder standing in for a VIN."""
+    return (vin or "").startswith(("PLH", "UNVERIFIED"))
+
 # Shared keep-alive session: avoids a new TLS handshake for every D1 query
 _D1_SESSION = _http.Session()
 
