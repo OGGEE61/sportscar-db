@@ -1004,6 +1004,18 @@ def init_db():
                 db.execute("UPDATE pending_listings SET past_damage = ? WHERE id = ?", (quote[:300], r["id"]))
         db.execute("INSERT INTO schema_migrations(version,name) VALUES(38,'past_damage')")
 
+    # ── Migration 39: cars the user said are not one ─────────────────────────
+    # webapp.services.duplicates proposes cars that look like one car under two IDs; a pair the user
+    # rejects is kept here (VINs in sorted order) so it is not proposed again.
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS not_same_cars (
+            vin_a      TEXT NOT NULL,
+            vin_b      TEXT NOT NULL,
+            decided_at TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (vin_a, vin_b)
+        )""")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(39,'not_same_cars')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()

@@ -26,10 +26,11 @@ from mcp_types import ToolAnnotations
 from PIL import Image as PILImage
 
 import db
-from validation import MARKETS, OVERSEAS_ORIGINS, is_valid_first_registration_date
+from validation import MARKETS, OVERSEAS_ORIGINS, is_plausible_vin, is_valid_first_registration_date, vin_fits_make
+from webapp import media_url
 from webapp.blueprints.plates import plate_cards, review_card
 from webapp.blueprints.review import ORIGIN_UNKNOWN, decide_origin, origin_conflicts
-from webapp.services import verification
+from webapp.services import duplicates, verification
 from webapp.services.plates import check_card_in_cepik, normalize_plate
 
 MAX_PHOTOS = 10
@@ -39,6 +40,7 @@ MAX_ADS = 5                # a car's ads shown in full by show_car, newest first
 
 READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
+MERGE = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=False)
 
 server = MCPServer(
     name="sportscar-review",
@@ -589,6 +591,116 @@ def add_review_note(car: str, topic: str, note: str, ad_url: str = "") -> str:
     finally:
         conn.close()
     return error or "Zapisano na stronie „Weryfikacja”."
+
+
+# ── One car under two IDs ─────────────────────────────────────────────────────
+
+def _photo_bytes(key):
+    try:
+        resp = requests.get(media_url(key), timeout=15)
+        resp.raise_for_status()
+        return resp.content
+    except Exception:  # a missing photo only leaves out that piece of evidence
+        return None
+
+
+def _car_line(car):
+    return {"id": car["car_id"], "vin": car["vin"], "car": _car_name(car), "plate": car.get("registration_plate"),
+            "first_registration_date": car.get("first_registration_date"), "colour": car.get("color_ext"),
+            "power_hp": car.get("power_hp"), "price_pln": car.get("price_pln"), "mileage_km": car.get("mileage_km"),
+            "city": car.get("location_city"), "ad": car.get("source_url")}
+
+
+@server.tool(annotations=READ)
+def list_merge_proposals(limit: int = 20, compare_photos: bool = True) -> str:
+    """Cars that look like one car under two IDs: a car without a VIN (an ad gave none, "UNVERIFIED-…")
+    that is a car already in the database or listed on another site, or two VINs a character or two apart
+    (a typo, one of them wrong). Strongest evidence first: "strong" (plate, photo, description, exact
+    first registration date, VINs nearly equal) and "medium" (year, colour, power, mileage, city, price);
+    pairs with a contradicting detail are left out. Check the pair with show_car before proposing it;
+    for two real VINs, the one CEPiK knows (or the ad's photo shows) is the right one. Merge with
+    merge_cars, or remember a rejected pair with mark_not_same, each only when the user agrees."""
+    conn = _db()
+    try:
+        found = duplicates.merge_proposals(conn, fetch_photo=_photo_bytes if compare_photos else None,
+                                           limit=max(1, min(limit, 100)))
+    finally:
+        conn.close()
+    if not found:
+        return "Brak propozycji."
+    return json.dumps([{"merge": _car_line(p["merge"]), "into": _car_line(p["into"]), "strong": p["strong"],
+                        "medium": p["medium"]} for p in found], ensure_ascii=False, indent=1)
+
+
+@server.tool(annotations=MERGE)
+def merge_cars(car: str, into: str) -> str:
+    """Merge two IDs of one car: `car` (its VIN or ID, #123) goes into `into`, with its ads, price
+    history, reports and notes; `car`'s ID and VIN are gone afterwards (logged in the VIN corrections).
+    Keep the car with the right VIN: a placeholder goes into a real VIN, a wrong VIN into the right one.
+    Only when the user agrees."""
+    conn = _db()
+    try:
+        old, new = _find_car(conn, car), _find_car(conn, into)
+        if not old or not new:
+            return f"Nie ma auta {car if not old else into}."
+        if old["vin"] == new["vin"]:
+            return "To jest to samo auto."
+        db.resolve_placeholder(old["vin"], new["vin"], reason=f"to samo auto co #{new['car_id']}",
+                               corrected_by="review", source_method="review-mcp", conn=conn)
+    finally:
+        conn.close()
+    return f"Połączono: #{old['car_id']} jest teraz częścią #{new['car_id']} {_car_name(new)}."
+
+
+@server.tool(annotations=WRITE)
+def mark_not_same(car_a: str, car_b: str) -> str:
+    """Remember that two cars list_merge_proposals paired are two cars: not proposed again. `car_a`,
+    `car_b`: VINs or IDs (#123). Only when the user agrees."""
+    conn = _db()
+    try:
+        a, b = _find_car(conn, car_a), _find_car(conn, car_b)
+        if not a or not b:
+            return f"Nie ma auta {car_a if not a else car_b}."
+        duplicates.mark_not_same(conn, a["vin"], b["vin"])
+    finally:
+        conn.close()
+    return "Zapisano: to dwa różne auta."
+
+
+@server.tool(annotations=MERGE)
+def change_vin(car: str, new_vin: str = "") -> str:
+    """Correct a car's VIN. `car`: its VIN or ID (#123). `new_vin`: the right VIN (checked like the
+    scrapers check one, and it must fit the make); a car that already has it takes this one in, as
+    merge_cars does. Empty: the VIN is fake or of another car, so the car becomes a car without a VIN
+    (keyed by its newest ad) until an ad or CEPiK gives the real one. The car keeps its ID unless it is
+    merged. Only when the user agrees."""
+    conn = _db()
+    try:
+        row = _find_car(conn, car)
+        if not row:
+            return f"Nie ma auta {car}."
+        new_vin = new_vin.strip().upper()
+        if new_vin:
+            if not (is_plausible_vin(new_vin) and vin_fits_make(new_vin, row["make"])):
+                return f"{new_vin} nie wygląda na prawdziwy VIN auta {row['make']}."
+            reason = "poprawiony VIN"
+        else:
+            ad = conn.execute("SELECT id, source, source_listing_id FROM pending_listings WHERE vin = ? "
+                              "ORDER BY id DESC LIMIT 1", (row["vin"],)).fetchone()
+            if not ad:
+                return f"#{row['car_id']} nie ma ogłoszenia, od którego wziąć tymczasowy klucz."
+            new_vin = db.make_placeholder_vin(ad["source"] or "olx", ad["source_listing_id"] or str(ad["id"]))
+            reason = "fałszywy VIN: auto bez VIN-u"
+        if new_vin == row["vin"]:
+            return "Auto ma już ten VIN."
+        merged = conn.execute("SELECT car_id FROM vehicles WHERE vin = ?", (new_vin,)).fetchone()
+        db.resolve_placeholder(row["vin"], new_vin, reason=reason, corrected_by="review",
+                               source_method="review-mcp", conn=conn)
+    finally:
+        conn.close()
+    if merged:
+        return f"VIN {new_vin} miało już auto #{merged['car_id']}: #{row['car_id']} zostało z nim połączone."
+    return f"#{row['car_id']} ma teraz VIN {new_vin}."
 
 
 if __name__ == "__main__":
