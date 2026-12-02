@@ -1,6 +1,7 @@
 import json
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
+from markupsafe import escape
 from db import get_db
 from webapp.helpers import damage_reason_sql, is_plausible_vin
 from webapp.services import verification
@@ -124,6 +125,17 @@ def verify():
     return render_template("verify.html", cars=cars, total=total, counts=counts, issue=issue, q=q, page=page,
                            pages=pages, issues=verification.VERIFY_ISSUES, topics=verification.NOTE_TOPICS,
                            markets=MARKETS, unknown=ORIGIN_UNKNOWN)
+
+
+@bp.route("/verify/past_damage/<path:vin>", methods=["POST"])
+def verify_past_damage(vin):
+    """The row's "Dodaj wpis" / "To nie szkoda" for an ad that tells of a damage behind the car (htmx)."""
+    conn = get_db()
+    try:
+        message = verification.decide_past_damage(conn, vin, request.form.get("action"))
+    finally:
+        conn.close()
+    return f'<div class="verify-detail small text-success"><i class="bi bi-check-lg"></i> {escape(message)}</div>'
 
 
 @bp.route("/review/origins")

@@ -988,6 +988,22 @@ def init_db():
     db.execute("CREATE INDEX IF NOT EXISTS idx_vehicles_unchecked_origin ON vehicles(origin_market) WHERE data_checked_at IS NULL")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(37,'verify_indexes')")
 
+    # ── Migration 38: damage the ad says is behind the car ───────────────────
+    # The ad's own words (validation.past_damage_in_text: "sprowadzony z USA po niewielkiej szkodzie"),
+    # proposed on the Weryfikacja page as a damage history entry, added or dismissed with one click
+    # (verification.decide_past_damage). Set on arrival (api_ingest_pending); once here for the ads
+    # stored already. The partial index serves the tab without reading the other ads.
+    if "past_damage" not in {r[1] for r in db.execute("PRAGMA table_info(pending_listings)").fetchall()}:
+        db.execute("ALTER TABLE pending_listings ADD COLUMN past_damage TEXT")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_pending_past_damage ON pending_listings(vin) WHERE past_damage IS NOT NULL")
+    if not db.execute("SELECT 1 FROM schema_migrations WHERE version = 38").fetchone():
+        from validation import past_damage_in_text
+        for r in db.execute("SELECT id, raw_title, raw_description FROM pending_listings "
+                            "WHERE status IN ('approved', 'pending')").fetchall():
+            if quote := past_damage_in_text(r["raw_title"], r["raw_description"]):
+                db.execute("UPDATE pending_listings SET past_damage = ? WHERE id = ?", (quote[:300], r["id"]))
+        db.execute("INSERT INTO schema_migrations(version,name) VALUES(38,'past_damage')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()

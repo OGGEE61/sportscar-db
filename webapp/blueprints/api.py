@@ -6,7 +6,7 @@ import re
 from flask import Blueprint, jsonify, request
 from db import get_db, make_placeholder_vin, resolve_placeholder
 from webapp.model_catalog import get_model
-from validation import damage_in_text, is_import_offer, vin_fits_make, yes_no
+from validation import damage_in_text, is_import_offer, past_damage_in_text, vin_fits_make, yes_no
 from webapp.helpers import IS_PRODUCTION, NOW, WRONG_MODEL_NOTE, is_plausible_vin, is_valid_registration_plate, safe_float, safe_int
 
 from webapp.helpers import is_valid_first_registration_date, overseas_damaged_listing_sql
@@ -555,8 +555,8 @@ def api_ingest_pending():
                seller_type, seller_name,
                vin, vin_confidence,
                registration_plate, first_registration_date, origin_market,
-               is_listing_active, import_offer, registered_in_pl, first_owner)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+               is_listing_active, import_offer, registered_in_pl, first_owner, past_damage)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """, (
             source, sid, p.get("source_url"),
             p.get("raw_title"), p.get("raw_description"),
@@ -574,6 +574,7 @@ def api_ingest_pending():
             reg_plate, p.get("first_registration_date"), p.get("origin_market"),
             1, int(is_import_offer(p.get("raw_title"), p.get("raw_description"))),
             yes_no(p.get("registered_in_pl")), yes_no(p.get("first_owner")),
+            (past_damage_in_text(p.get("raw_title"), p.get("raw_description")) or "")[:300] or None,
         ))
         conn.commit()
 

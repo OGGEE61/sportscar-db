@@ -257,6 +257,45 @@ def damage_in_text(title, description):
     return None
 
 
+
+# Damage the ad says the car had and that is behind it (repaired, or bought damaged and fixed): the
+# car's history, not an offer of a damaged car (damage_in_text). It is not marked "Uszkodzony"; a
+# person adds it to the damage history from the Weryfikacja page, so a wrong match costs one click.
+_PAST_DAMAGE = re.compile(
+    r"(?:sprowadzon|kupion|zakupion|przywiezion|importowan)\w*\s+(?:\w+\s+){0,6}?"
+    r"(?:z|po)\s+(?:\w+\s+){0,2}?(?:szkod|uszkodzeni|kolizj|stłuczk|wypadk)|"
+    r"(?:sprowadzon|kupion)\w*\s+(?:\w+\s+){0,4}?(?:i|oraz)\s+(?:\w+\s+)?naprawion|"
+    r"(?:\bpo|\bz)\s+(?:\w+\s+){0,2}?(?:szkodzie|kolizji|stłuczce|wypadku)\b(?!\s*\??\s*(?:nie|nigdy))|"
+    r"\bpo\s+naprawie\s+(?:\w+\s+)?(?:przodu|tyłu|boku|zderzaka|błotnika|maski|drzwi|blacharsk|lakierniczej|powypadkowej)|"
+    r"\b(?:był|była|było|zostało|został|została)\s+(?:\w+\s+){0,3}?(?:uszkodzon|rozbit|naprawian\w*\s+po)|"
+    r"(?:miał|miała|miało|posiada)\w*\s+(?:\w+\s+){0,3}?(?:szkod|kolizj|stłuczk|uszkodzeni)|"
+    r"(?:w|z)\s+(?:swojej\s+|jego\s+)?histori\w*\s+(?:\w+\s+){0,2}?(?:szkod|kolizj|stłuczk|uszkodzeni)|"
+    r"zdjęci\w*\s+(?:\w+\s+){0,2}?(?:uszkodze|sprzed\s+naprawy|szkody|z\s+naprawy|naprawy)")
+# The same sentence says there was no damage, or the match is about something else
+_NO_PAST_DAMAGE = re.compile(
+    # Not "bezwypadkowy": sellers write it and still tell of a parking scrape in the same sentence
+    r"\b" + _NOT_DAMAGED + r"(?:szkod|kolizj|stłucz|uszkodz|wypadk)|"
+    r"(?:nie|nigdy)\s+(?:\w+\s+){0,2}(?:był|miał)\w*\s+(?:\w+\s+){0,2}(?:uszkodz|rozbit|szkod|kolizj)|"
+    r"obcierk|ryski|odprysk|"
+    r"nie\s+jest\s+(?:\w+\s+){0,4}?(?:odbudow|po\s+(?:\w+\s+)?(?:wypadk|szkod|kolizj))|"   # "nie jest to egzemplarz odbudowany po wypadku"
+    r"hamowani\w*\s+po\s+kolizji|"                                                         # equipment: braking after a collision
+    r"\b(?:jeśli|jeżeli|gdyby)\b")                                                          # "jeśli coś było uszkodzone"
+
+
+def past_damage_in_text(title, description):
+    """The wording that says the car was damaged before (and repaired), or None. An ad that offers the
+    car as damaged now is damage_in_text's: None here."""
+    if damage_in_text(title, description):
+        return None
+    text = " ".join(_TAGS.sub(" ", f"{title or ''}. {description or ''}").lower().replace("&amp;", "&")
+                    .replace("nie groźn", "niegroźn").split())
+    for sentence in re.split(r"(?<=[.!?])\s+|\s[-–•*]\s", text):
+        m = _PAST_DAMAGE.search(sentence)
+        # Only near the match: a long sentence without stops can deny something else far away
+        if m and not _NO_PAST_DAMAGE.search(sentence[max(0, m.start() - 80):m.end() + 80]):
+            return sentence[max(0, m.start() - 60):m.end() + 80].strip()
+    return None
+
 # ── Import offers of brokers ──────────────────────────────────────────────────
 # A broker lists a car still at an auction or a dealer abroad (USA, Canada, Japan, Korea): the price
 # is an estimate of what the car would cost to buy and bring, not a price of a car in Poland. Its
