@@ -134,18 +134,14 @@ class TestBulkActionsRespectSource(ScrapingTestCase):
         self.assertEqual(self.status("o1"), "rejected")
         self.assertEqual(self.status("m1"), "rejected")
 
-    def test_reject_novin_and_clear_rejected_respect_source(self):
-        self.add("o1", "olx")
-        self.add("m1", "otomoto")
-        self.client.post("/review/bulk_reject_novin?source=otomoto")
-        self.assertEqual(self.status("o1"), "pending")
-        self.assertEqual(self.status("m1"), "rejected")
+    def test_clear_rejected_respects_source(self):
+        self.add("m1", "otomoto", status="rejected")
         self.add("o2", "olx", status="rejected")
         self.client.post("/review/clear_rejected?ajax=1&source=olx")
         self.assertIsNone(self.status("o2"))
         self.assertEqual(self.status("m1"), "rejected")
 
-    def test_pending_with_vin_lists_the_listings_reject_novin_would_keep(self):
+    def test_pending_with_vin_and_without(self):
         self.add("m1", "otomoto", vin="WBS8M9C59J5K12845")
         self.add("m2", "otomoto")
         self.add("m3", "otomoto", vin="UNVERIFIED-OTOMOTO-m3")
@@ -162,9 +158,8 @@ class TestBulkActionsRespectSource(ScrapingTestCase):
 
         self.assertEqual(listed(), {"m1", "o1"})
         self.assertEqual(listed("?source=otomoto"), {"m1"})
-        self.client.post("/review/bulk_reject_novin?source=otomoto")
-        self.assertEqual(self.status("m1"), "pending")
-        self.assertEqual({self.status("m2"), self.status("m3")}, {"rejected"})
+        self.assertEqual(listed("?source=otomoto&without=1"), {"m2", "m3"})
+        self.assertEqual(listed("?without=1"), {"m2", "m3"})
 
     def test_review_page_has_approve_all_with_vin_button(self):
         self.add("m1", "otomoto", vin="WBS8M9C59J5K12845")
@@ -513,9 +508,9 @@ class TestPager(ScrapingTestCase):
 
 
 class FakeResp:
-    def __init__(self, status=200, data=None):
+    def __init__(self, status=200, data=None, text="<html></html>"):
         self.status_code = status
-        self.text = "<html></html>"
+        self.text = text
         self._data = data or {}
 
     def json(self):
@@ -575,7 +570,8 @@ class TestOlxSkipsOtomotoHosted(unittest.TestCase):
         api = mock.MagicMock()
         api.post.side_effect = lambda url, **kw: FakeResp(200, {"known": {}, "tag": "pending", "marked": 0})
         with mock.patch.object(base_scraper, "load_cookies", return_value={}), \
-             mock.patch.object(base_scraper.requests, "get", side_effect=lambda *a, **k: FakeResp(200)), \
+             mock.patch.object(base_scraper.requests, "get",
+                               side_effect=lambda *a, **k: FakeResp(200, text="Znaleźliśmy 4 ogłoszenia")), \
              mock.patch.object(base_scraper, "_parse_olx_cards", side_effect=pages), \
              mock.patch.object(base_scraper, "fetch_detail", return_value={}) as detail, \
              mock.patch.object(base_scraper, "_API_SESSION", api), \
@@ -584,6 +580,46 @@ class TestOlxSkipsOtomotoHosted(unittest.TestCase):
         self.assertEqual([r["source_listing_id"] for r in results], ["id3"])
         self.assertEqual(detail.call_count, 1)
         self.assertTrue(any("mark_removed" in c.args[0] for c in api.post.call_args_list))
+
+
+class TestOlxEmptySearch(unittest.TestCase):
+    """An empty OLX search shows site-wide recommended ads (shoes, toys, furniture), a fresh
+    set on every page: on 2026-12-01 a wrong model slug stored 6069 of them as M440i ads."""
+    CFG = base_scraper.ScraperConfig(make="BMW", model="Seria 4", variant="M440i G22", source="olx",
+                                     list_url="https://www.olx.pl/x/?page={page}", detail_delay=0)
+
+    def run_page(self, text):
+        api = mock.MagicMock()
+        api.post.side_effect = lambda url, **kw: FakeResp(200, {"known": {}, "tag": "pending", "marked": 0})
+        with mock.patch.object(base_scraper, "load_cookies", return_value={}), \
+             mock.patch.object(base_scraper.requests, "get", side_effect=lambda *a, **k: FakeResp(200, text=text)), \
+             mock.patch.object(base_scraper, "_parse_olx_cards", return_value=[_card(1), _card(2)]), \
+             mock.patch.object(base_scraper, "fetch_detail", return_value={}) as detail, \
+             mock.patch.object(base_scraper, "_API_SESSION", api), \
+             mock.patch.object(base_scraper.time, "sleep"):
+            results = base_scraper.run(self.CFG)
+        log = next(c for c in api.post.call_args_list if c.args[0].endswith("/api/log_run"))
+        return results, detail, log.kwargs["json"]["status"]
+
+    def test_recommended_ads_of_an_empty_search_are_not_stored(self):
+        results, detail, status = self.run_page(
+            '<p class="x">Nie znaleźliśmy żadnych wyników, ale poniżej znajdziesz ogłoszenia powiązane</p>')
+        self.assertEqual((results, detail.call_count, status), ([], 0, "success"))
+
+    def test_page_without_a_result_count_stops_as_partial(self):
+        results, detail, status = self.run_page("<html></html>")
+        self.assertEqual((results, detail.call_count, status), ([], 0, "partial"))
+
+    def test_result_count(self):
+        self.assertEqual(base_scraper._olx_result_count("Znaleźliśmy  87 ogłoszeń"), 87)
+        self.assertEqual(base_scraper._olx_result_count("Znaleźliśmy ponad 1\xa0000 ogłoszeń"), 1000)
+        self.assertEqual(base_scraper._olx_result_count("<p>Nie znaleźliśmy żadnych wyników, ale</p>"), 0)
+        self.assertIsNone(base_scraper._olx_result_count("<html></html>"))
+        # every OLX page embeds the sentence in its translations: that is not an empty search
+        i18n = '\\"filters.noResults\\":\\"Nie znaleźliśmy żadnych wyników\\"'
+        self.assertEqual(base_scraper._olx_result_count(
+            '<span data-testid="total-count">Znaleźliśmy  3 ogłoszenia</span>' + i18n), 3)
+        self.assertIsNone(base_scraper._olx_result_count(i18n))
 
 
 class TestOlxRunner(unittest.TestCase):
@@ -929,6 +965,15 @@ class TestRotationPick(unittest.TestCase):
             self.assertEqual([c for c, _, _ in run_all.get_scheduled_models(count=1)], [cfg])
 
 
+class TestX3Schedule(unittest.TestCase):
+    def test_the_x3_target_runs_both_g01_models_and_cron_runs_it_twice_a_day(self):
+        import run_all
+        self.assertEqual({c.variant for c in run_all.SCRAPER_MAP["x3"]}, {"M40i G01", "F97"})
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        crontab = open(os.path.join(root, "deploy", "scrapers", "crontab")).read()
+        self.assertIn("35 8,20 * * *   root  /opt/sportscar/deploy/scrapers/run.sh otomoto scrapers/run_all.py x3\n", crontab)
+
+
 class TestAlpinaValidator(unittest.TestCase):
     def validators(self):
         from otomoto.bmw_alpina import validate_genuine_alpina as otomoto
@@ -1154,6 +1199,23 @@ class TestConfirmQueueWithCepik(CepikCarMixin, ScrapingTestCase):
         self.assertIn("Nieczytelna", self.client.get("/plates").get_data(as_text=True))
 
 
+class TestCepikNullFields(unittest.TestCase):
+    """CEPiK answers with null in some fields; a found car must not be lost over them (2026-11-25:
+    'NoneType' object has no attribute 'lower' for a car CEPiK knew)."""
+
+    def test_null_names_and_values_in_the_history_are_read(self):
+        from scripts.fetch_cepik import CepikClient
+        timeline = {"events": [
+            {"eventDate": "2024-05-01", "eventName": "Badanie techniczne",
+             "eventDetails": [{"name": None, "value": "Stan drogomierza 120 000 km"}, {"name": "Uwagi", "value": None}]},
+            {"eventDate": "2023-01-01", "eventName": None, "eventDetails": [{"name": None, "value": None}]}],
+            "technicalInspectionStatus": None}
+        report = CepikClient()._parse_cepik_response("WDB4633461X211725", "WE1234A", "2003-05-01",
+                                                     {"technicalInspectionStatus": None}, timeline)
+        self.assertEqual(report["tech_inspection_status"], "Brak")
+        self.assertEqual(report["last_odometer_km"], 120000)
+
+
 class TestFillMissingCrops(CepikCarMixin, ScrapingTestCase):
     """A listing plate re-queued after a CEPiK miss gets a crop and a photo reading from the scanner."""
 
@@ -1164,7 +1226,8 @@ class TestFillMissingCrops(CepikCarMixin, ScrapingTestCase):
         conn = db.get_db()
         conn.execute("UPDATE pending_listings SET photos=? WHERE vin=?", (json.dumps(["https://img/1.jpg"]), self.VIN))
         conn.commit()
-        with mock.patch.object(detect_plates, "find_best_plate_shot", return_value=shot):
+        effect = {"side_effect": shot} if isinstance(shot, Exception) else {"return_value": shot}
+        with mock.patch.object(detect_plates, "find_best_plate_shot", **effect):
             out = detect_plates.fill_missing_crops(conn)
         conn.close()
         return out
@@ -1197,6 +1260,54 @@ class TestFillMissingCrops(CepikCarMixin, ScrapingTestCase):
         rows, _ = self.queue()
         self.assertEqual([(r["detected_plate"], r["crop_path"]) for r in rows], [("AB12345", "")])
         self.assertEqual(self.scan(None)["queued_without_crop"], 0)
+
+
+    def test_a_card_whose_photos_are_gone_waits_instead_of_being_marked_empty(self):
+        self.car(approved_from_photo=False)
+        self.fail(404)
+        with mock.patch.dict(sys.modules, {"numpy": mock.MagicMock()}):
+            from scripts import detect_plates
+        out = self.scan(detect_plates.PhotosUnavailable("1"))
+        self.assertEqual(out["waiting_for_ad"], 1)
+        rows, _ = self.queue()
+        self.assertEqual([r["crop_path"] for r in rows], [None])       # still waiting, not "nothing found"
+
+
+class TestDeadPhotoLinks(ScrapingTestCase):
+    """Stored photo links die when a seller replaces the photos: the scan takes the ad's current gallery,
+    and photos it cannot get at all are not taken for "no plate"."""
+
+    def setUp(self):
+        super().setUp()
+        with mock.patch.dict(sys.modules, {"numpy": mock.MagicMock()}):
+            from scripts import detect_plates
+        self.dp = detect_plates
+        self.conn = db.get_db()
+        self.addCleanup(self.conn.close)
+        self.listing = {"id": 7, "vin": "WBS11DM0308D29561", "source_url": "https://www.otomoto.pl/oferta/7",
+                        "photos": '["https://img/old1.jpg", "https://img/old2.jpg"]'}
+
+    def shot(self, gallery, live_urls):
+        candidate = {"detected_plate": "WE1234A", "is_standard_format": True, "shot_quality_score": 0.9,
+                     "confidence": 0.9, "crop_path": "data:x"}
+        with mock.patch.object(self.dp, "download_image", side_effect=lambda u: object() if u in live_urls else None), \
+             mock.patch.object(self.dp, "process_image", return_value=[dict(candidate)]), \
+             mock.patch.object(self.dp, "fetch_listing_gallery_photos", return_value=gallery) as fetch:
+            return self.dp.find_best_plate_shot(self.listing, self.conn), fetch
+
+    def test_dead_stored_links_are_replaced_by_the_current_gallery(self):
+        best, fetch = self.shot(["https://img/new1.jpg"], {"https://img/new1.jpg"})
+        fetch.assert_called_once_with("https://www.otomoto.pl/oferta/7")
+        self.assertEqual((best["detected_plate"], best["photo_url"]), ("WE1234A", "https://img/new1.jpg"))
+
+    def test_working_links_do_not_fetch_the_ad(self):
+        best, fetch = self.shot([], {"https://img/old2.jpg"})
+        fetch.assert_not_called()
+        self.assertEqual(best["photo_url"], "https://img/old2.jpg")
+
+    def test_photos_that_cannot_be_had_are_unavailable_not_empty(self):
+        with self.assertRaises(self.dp.PhotosUnavailable):
+            self.shot([], set())
 
 
 class DealerStockExclusionTest(ScrapingTestCase):
@@ -1381,6 +1492,32 @@ class TestNewModelRules(unittest.TestCase):
         from otomoto.bmw_m340i_g20 import CONFIG
         self.assertTrue(CONFIG.validator({"year": 2021, "mileage_km": 60000, "fuel_type": "petrol"}))
         self.assertFalse(CONFIG.validator({"year": 2021, "mileage_km": 60000, "fuel_type": "diesel"}))
+
+    def test_m440i_skips_diesel_and_the_f32_440i(self):
+        from otomoto.bmw_m440i_g22 import CONFIG
+        self.assertTrue(CONFIG.validator({"year": 2021, "mileage_km": 60000, "fuel_type": "petrol", "power_hp": 374}))
+        self.assertTrue(CONFIG.validator({"year": 2021, "mileage_km": 60000, "fuel_type": "petrol"}))
+        self.assertFalse(CONFIG.validator({"year": 2021, "mileage_km": 60000, "fuel_type": "diesel", "power_hp": 340}))
+        self.assertFalse(CONFIG.validator({"year": 2020, "mileage_km": 60000, "fuel_type": "petrol", "power_hp": 326}))
+
+    def test_m140i_skips_the_m135i(self):
+        from otomoto.bmw_m140i_f20 import CONFIG
+        self.assertTrue(CONFIG.validator({"year": 2017, "mileage_km": 80000, "fuel_type": "petrol", "power_hp": 340,
+                                          "title": "BMW M140i xDrive Shadow"}))
+        self.assertFalse(CONFIG.validator({"year": 2016, "mileage_km": 80000, "fuel_type": "petrol", "power_hp": 326}))
+        self.assertFalse(CONFIG.validator({"year": 2016, "mileage_km": 80000, "fuel_type": "petrol",
+                                           "title": "BMW M135i xDrive"}))
+
+    def test_new_models_are_in_every_runner_and_on_the_models_page(self):
+        import run_all, run_olx, run_autoplac
+        from webapp.model_catalog import get_model
+        for target in ("m440i", "m140i"):
+            self.assertIn(target, run_all.SCRAPER_MAP)
+            self.assertIn(target, run_olx.SCRAPER_MAP)
+            self.assertIn(target, run_autoplac.SCRAPER_MAP)
+        for model_id, variant in (("m440i_g22", "M440i G22"), ("m140i_f20", "M140i F20")):
+            self.assertEqual(get_model(model_id)["variant"], variant)
+            self.assertIn(model_id, {c.model_id for c in run_all.ALL_FLEET})
 
     def test_dealer_stock_is_skipped_for_every_model(self):
         year = date.today().year
@@ -1865,14 +2002,11 @@ class TestRevealEndpoints(ScrapingTestCase):
         self.assertEqual(rows["waiting"]["vin_confidence"], "not_shown")   # not "none": not re-read
         self.assertEqual(rows["hasvin2"]["vin_confidence"], "found_in_schema")
         self.assertFalse(review.vin_awaits_reveal(rows["waiting"]))
-        # It left the reveal queue, and "reject without VIN" now takes it
+        # It left the reveal queue, and "approve all without VIN" now takes it
         q = self.client.post("/api/reveal_queue", headers=TOKEN, json={"plates_since": "2026-11-05"}).get_json()
         self.assertNotIn("waiting", [it["source_listing_id"] for it in q["vins"]])
-        self.client.post("/review/bulk_reject_novin")
-        conn = db.get_db()
-        status = {r["source_listing_id"]: r["status"] for r in conn.execute("SELECT * FROM pending_listings")}
-        conn.close()
-        self.assertEqual(status, {"waiting": "rejected", "hasvin2": "pending"})
+        ids = self.client.get("/review/pending_with_vin?without=1").get_json()["ids"]
+        self.assertEqual(ids, [waiting])
 
     def test_queue_screen_tells_waiting_listings_from_those_without_a_vin(self):
         waiting = self.add("waiting")
@@ -2148,8 +2282,8 @@ class TestOutsideSearch(unittest.TestCase):
                 self.assertIsNone(base_scraper._outside_search(cfg, cfg.defaults), cfg)
 
 
-class TestBulkRejectKeepsVinsAwaitingReveal(ScrapingTestCase):
-    def test_only_listings_without_any_vin_are_rejected(self):
+class TestApproveWithoutVinKeepsVinsAwaitingReveal(ScrapingTestCase):
+    def test_only_listings_without_any_vin_are_listed(self):
         conn = db.get_db()
         for sid, source, vin, vc in (("behind", "otomoto", None, "found_in_schema"),
                                      ("none", "otomoto", None, "none"),
@@ -2158,11 +2292,11 @@ class TestBulkRejectKeepsVinsAwaitingReveal(ScrapingTestCase):
             conn.execute("INSERT INTO pending_listings (source, source_listing_id, make, model, vin, vin_confidence)"
                          " VALUES (?, ?, 'BMW', 'M3', ?, ?)", (sid and source, sid, vin, vc))
         conn.commit()
-        self.client.post("/review/bulk_reject_novin")
-        status = {r["source_listing_id"]: r["status"] for r in
-                  conn.execute("SELECT source_listing_id, status FROM pending_listings").fetchall()}
+        ids = self.client.get("/review/pending_with_vin?without=1").get_json()["ids"]
+        listed = {r["source_listing_id"] for r in conn.execute(
+            f"SELECT source_listing_id FROM pending_listings WHERE id IN ({','.join('?' * len(ids))})", ids)}
         conn.close()
-        self.assertEqual(status, {"behind": "pending", "none": "rejected", "olx": "rejected", "has": "pending"})
+        self.assertEqual(listed, {"none", "olx"})
 
     def seed(self):
         conn = db.get_db()

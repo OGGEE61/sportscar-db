@@ -1,5 +1,5 @@
-"""The car's ID: every car with a real VIN has one (numbered oldest first, then on insert by the
-trigger, whichever path inserts the car), placeholders have none, a corrected VIN keeps it, and the
+"""The car's ID: every car has one, a car without a VIN too (numbered oldest first, then on insert by the
+trigger, whichever path inserts the car), a corrected VIN keeps it, and the
 VIN base finds a car by it."""
 import os
 import sys
@@ -50,11 +50,11 @@ class CarIdCase(unittest.TestCase):
 
 
 class TestNumbering(CarIdCase):
-    def test_new_cars_are_numbered_in_turn_and_placeholders_are_not(self):
+    def test_new_cars_are_numbered_in_turn_placeholders_too(self):
         self.add(OLD)
-        self.add(PLH)
+        self.add(PLH)       # a car without a VIN is named by its ID too
         self.add(NEW)
-        self.assertEqual(self.ids(), {OLD: 1, PLH: None, NEW: 2})
+        self.assertEqual(self.ids(), {OLD: 1, PLH: 2, NEW: 3})
 
     def test_the_migration_numbers_the_cars_without_an_id_oldest_first(self):
         self.add(OLD, "2026-03-01")
@@ -66,7 +66,7 @@ class TestNumbering(CarIdCase):
         conn.commit()
         conn.close()
         db.init_db()
-        self.assertEqual(self.ids(), {OLD: 7, NEW: 8, PLH: None})
+        self.assertEqual(self.ids(), {OLD: 7, PLH: 8, NEW: 9})
 
     def test_a_car_from_a_scraped_ad_gets_an_id(self):
         from webapp.services.listings import _approve_listing
@@ -79,7 +79,7 @@ class TestNumbering(CarIdCase):
         conn.close()
         self.assertEqual(self.ids()[OLD], 1)
 
-    def test_a_resolved_placeholder_gets_an_id_and_a_corrected_vin_keeps_it(self):
+    def test_a_resolved_placeholder_keeps_its_id_and_a_corrected_vin_keeps_it(self):
         self.add(OLD)
         self.add(PLH)
         db.resolve_placeholder(PLH, NEW)
@@ -105,6 +105,18 @@ class TestSearch(CarIdCase):
         page = self.client.get("/vehicles", query_string={"id": "abc"}).get_data(as_text=True)
         self.assertNotIn(OLD, page)
         self.assertIn("#2", self.client.get(f"/vehicle/{NEW}").get_data(as_text=True))
+
+    def test_the_vin_base_finds_a_car_by_its_plate(self):
+        self.add(OLD, model="M3")
+        self.add(NEW, model="M5")
+        conn = db.get_db()
+        conn.execute("UPDATE vehicles SET registration_plate = 'WE1KM05' WHERE vin = ?", (NEW,))
+        conn.commit()
+        conn.close()
+        for query in ("WE1KM05", "we 1km05", "1KM0"):
+            page = self.client.get("/vehicles", query_string={"q": query}).get_data(as_text=True)
+            self.assertIn(NEW, page, query)
+            self.assertNotIn(OLD, page, query)
 
 
 if __name__ == "__main__":

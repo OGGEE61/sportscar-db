@@ -54,16 +54,6 @@ class TestFreshSchema(FixesTestCase):
         db.init_db()
 
 
-class TestFlash(FixesTestCase):
-    def test_bulk_reject_novin_flashes_message(self):
-        self.client.post("/api/ingest_pending", json={"source": "olx", "source_listing_id": "1", "make": "BMW"},
-                         headers=TOKEN)
-        res = self.client.post("/review/bulk_reject_novin")
-        self.assertEqual(res.status_code, 302)
-        page = self.client.get("/review").get_data(as_text=True)
-        self.assertIn("Odrzucono 1 ogłoszeń", page)
-
-
 class TestAuth(FixesTestCase):
     def setUp(self):
         super().setUp()

@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from datetime import date
 
-from validation import VIN_RE, is_plausible_vin, is_valid_first_registration_date, is_valid_registration_plate
+from validation import VIN_RE, is_plausible_vin, is_valid_first_registration_date, is_valid_registration_plate, vin_fits_make
 
 
 class TestVin(unittest.TestCase):
@@ -53,8 +53,35 @@ class TestVin(unittest.TestCase):
             "JTDMF432101234567",   # made-up serial: a run of digits
             "WP0ZZZ987PPP12345",   # made-up serial: a run of digits
             "WBA85DP090N154321",   # made-up serial: a falling run
+            "WBSTS010609B33333",   # made-up serial: five 3s (#871, an X3 M ad, 2026-12)
+            "WP1AG2A53HLB00000",   # made-up serial: five 0s (#1580, a Macan ad)
+            "WBSXH6XXXE1234566",   # a run of six digits near the end, XXX inside (#1623, an M4 ad)
+            "WBA5U9C05L1234560",   # a run of six digits near the end
+            "WDDXXX0771F326915",   # masked model code (#894, a C63 ad)
         ]:
             self.assertFalse(is_plausible_vin(vin), vin)
+
+    def test_real_serials_near_the_new_rules_pass(self):
+        for vin in [
+            "WBA5U9C05LFH71291",   # an M340i in the database
+            "WP1AG2A59JLB64769",   # a Macan in the database
+            "WBS2U7C0XM7J18441",   # X in the check digit only
+            "WBA5U9C05LF123450",   # a run of five digits, not six
+            "WBA5U9C05LFH33331",   # four 3s, not five
+        ]:
+            self.assertTrue(is_plausible_vin(vin), vin)
+
+    def test_vin_fits_make(self):
+        self.assertFalse(vin_fits_make("WP0AA2A72JL100755", "Audi"))      # a Porsche 911 VIN in an R8 ad (#702)
+        self.assertFalse(vin_fits_make("WDD2040771F408260", "BMW"))
+        self.assertFalse(vin_fits_make("WBS11DM0108E8AG77", "Mercedes-Benz"))
+        for vin, make in [("WP0ZZZ98ZGK194519", "Porsche"), ("TRUZZZ8J5B1900541", "Audi"),
+                          ("WDD2040771F408260", "Mercedes-Benz"), ("VAG46023117104748", "Mercedes-Benz"),
+                          ("WBS11DM0108E8AG77", "Alpina"), ("WAPB3B1037CL16052", "BMW"),
+                          ("5UX83DP01N9J51111", "bmw"), ("JTDAF4E350A006707", "Toyota"),
+                          ("JHMNA1H5XMC000123", "Honda"),            # a make not listed: no opinion
+                          ("WBS11DM0108E8AG77", ""), ("", "Audi")]:
+            self.assertTrue(vin_fits_make(vin, make), (vin, make))
 
     def test_vin_regex_finds_candidates_in_text(self):
         text = "Auto bezwypadkowe, VIN: WBS11DM0108E8AG77, serwis ASO. Tel 600600600"

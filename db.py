@@ -28,8 +28,16 @@ except ImportError:
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "sportscar_market.db")
 
-# A car whose VIN is real, not a placeholder standing in for one (PLH…, UNVERIFIED…)
-REAL_VIN_SQL = "vin NOT LIKE 'PLH%' AND vin NOT LIKE 'UNVERIFIED%'"
+def real_vin_sql(alias=""):
+    """SQL condition: the car's VIN is real, not a placeholder standing in for one (PLH…, UNVERIFIED…).
+    A car without a VIN cannot be checked in CEPiK or by its VIN, so the checking queues skip it."""
+    col = f"{alias}.vin" if alias else "vin"
+    return f"({col} NOT LIKE 'PLH%' AND {col} NOT LIKE 'UNVERIFIED%')"
+
+
+def is_placeholder_vin(vin) -> bool:
+    """The Python twin of real_vin_sql(): True for a placeholder standing in for a VIN."""
+    return (vin or "").startswith(("PLH", "UNVERIFIED"))
 
 # Shared keep-alive session: avoids a new TLS handshake for every D1 query
 _D1_SESSION = _http.Session()
@@ -888,10 +896,10 @@ def init_db():
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(30,'data_checked')")
 
     # ── Migration 31: the car's ID ───────────────────────────────────────────
-    # A short number to find a car by (the VIN base's search, the review MCP server). Only cars
-    # with a real VIN get one: a placeholder (PLH…, UNVERIFIED…) gets it once resolved. The trigger
+    # A short number to find a car by (the VIN base's search, the review MCP server). Every car gets
+    # one, a car without a VIN (placeholder, UNVERIFIED…) too, so that it can be named. The trigger
     # numbers every new car whichever path inserts it; resolve_placeholder() carries the number over
-    # to the corrected VIN. The UPDATE numbers the cars that have none, oldest first; it runs on
+    # to the corrected VIN (merged into a car that already has the VIN, it keeps that car's number). The UPDATE numbers the cars that have none, oldest first; it runs on
     # every init_db, so a car left without an ID is caught there too.
     if "car_id" not in {r[1] for r in db.execute("PRAGMA table_info(vehicles)").fetchall()}:
         db.execute("ALTER TABLE vehicles ADD COLUMN car_id INTEGER")
@@ -900,14 +908,14 @@ def init_db():
         UPDATE vehicles SET car_id = n.car_id
         FROM (SELECT vin, (SELECT COALESCE(MAX(car_id), 0) FROM vehicles)
                           + ROW_NUMBER() OVER (ORDER BY created_at, vin) AS car_id
-              FROM vehicles WHERE car_id IS NULL AND {REAL_VIN_SQL}) AS n
+              FROM vehicles WHERE car_id IS NULL) AS n
         WHERE vehicles.vin = n.vin
     """)
     db.execute("DROP TRIGGER IF EXISTS trg_vehicles_car_id")
     db.execute("""
         CREATE TRIGGER trg_vehicles_car_id
         AFTER INSERT ON vehicles
-        WHEN NEW.car_id IS NULL AND NEW.vin NOT LIKE 'PLH%' AND NEW.vin NOT LIKE 'UNVERIFIED%'
+        WHEN NEW.car_id IS NULL
         BEGIN
             UPDATE vehicles SET car_id = (SELECT COALESCE(MAX(car_id), 0) + 1 FROM vehicles) WHERE vin = NEW.vin;
         END""")
@@ -932,6 +940,82 @@ def init_db():
     db.execute("CREATE INDEX IF NOT EXISTS idx_review_notes_resolved ON review_notes(resolved_at)")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(32,'review_notes')")
 
+    # ── Migration 33: North American equipment in the ads ────────────────────
+    # The origin market an ad's equipment points to (scrapers/market_resolver.north_american_equipment:
+    # a satellite tuner, the VIN label under the windscreen, a US or Canadian country version) and why.
+    # A hint for a person, not the origin: a car with one and no North American origin waits on the
+    # Weryfikacja page until the market is decided. The partial index keeps that list to the hinted cars.
+    v_cols = {r[1] for r in db.execute("PRAGMA table_info(vehicles)").fetchall()}
+    for col in ("origin_hint_market", "origin_hint"):
+        if col not in v_cols:
+            db.execute(f"ALTER TABLE vehicles ADD COLUMN {col} TEXT")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_vehicles_origin_hint ON vehicles(vin) "
+               "WHERE origin_hint_market IS NOT NULL AND origin_checked_at IS NULL")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(33,'origin_hint')")
+
+    # ── Migration 34: "Zarejestrowany w Polsce" and "Pierwszy właściciel" from the ad ────
+    # 1 / 0 as the portal gives them, NULL when it does not. Only a yes is sure: otomoto leaves an
+    # unticked field out, autoplac shows it as "Nie" (registered cars with a Polish plate too).
+    # A yes puts the car's /plates card first, a no marks it and puts it last.
+    p_cols = {r[1] for r in db.execute("PRAGMA table_info(pending_listings)").fetchall()}
+    for col in ("registered_in_pl", "first_owner"):
+        if col not in p_cols:
+            db.execute(f"ALTER TABLE pending_listings ADD COLUMN {col} INTEGER")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(34,'registered_first_owner')")
+
+    # ── Migration 35: the car's newest ad ────────────────────────────────────
+    # When the car's newest approved ad was first seen (webapp.services.listings). A CEPiK report
+    # fetched since confirms the car ("Potwierdzone w CEPiK"); an older one is fetched again.
+    if "last_ad_at" not in {r[1] for r in db.execute("PRAGMA table_info(vehicles)").fetchall()}:
+        db.execute("ALTER TABLE vehicles ADD COLUMN last_ad_at TEXT")
+        db.execute("""UPDATE vehicles SET last_ad_at = (SELECT MAX(p.scraped_at) FROM pending_listings p
+                                                        WHERE p.vin = vehicles.vin AND p.status = 'approved')""")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(35,'last_ad_at')")
+
+    # ── Migration 36: major damage in the CEPiK report ───────────────────────
+    # 1 when the report lists "Powstanie szkody istotnej" (scripts.fetch_cepik.save_cepik_report).
+    # The partial index serves the Weryfikacja tab of such cars without a damage history entry.
+    if "major_damage" not in {r[1] for r in db.execute("PRAGMA table_info(cepik_reports)").fetchall()}:
+        db.execute("ALTER TABLE cepik_reports ADD COLUMN major_damage INTEGER NOT NULL DEFAULT 0")
+        db.execute("""UPDATE cepik_reports SET major_damage = 1 WHERE events_json LIKE '%"szkoda-istotna"%'""")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_cepik_reports_damage ON cepik_reports(vin) WHERE major_damage = 1")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(36,'cepik_major_damage')")
+
+    # ── Migration 37: indexes for the Weryfikacja counts ─────────────────────
+    # "CEPiK nie zna" read the whole sync log and "Z Ameryki, bez szkody" every unchecked car on
+    # each /verify load (webapp.services.verification.VERIFY_ISSUES); these read only their cars.
+    db.execute("CREATE INDEX IF NOT EXISTS idx_cepik_sync_not_found ON cepik_sync_log(vin) WHERE status = 'not_found'")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_vehicles_unchecked_origin ON vehicles(origin_market) WHERE data_checked_at IS NULL")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(37,'verify_indexes')")
+
+    # ── Migration 38: damage the ad says is behind the car ───────────────────
+    # The ad's own words (validation.past_damage_in_text: "sprowadzony z USA po niewielkiej szkodzie"),
+    # proposed on the Weryfikacja page as a damage history entry, added or dismissed with one click
+    # (verification.decide_past_damage). Set on arrival (api_ingest_pending); once here for the ads
+    # stored already. The partial index serves the tab without reading the other ads.
+    if "past_damage" not in {r[1] for r in db.execute("PRAGMA table_info(pending_listings)").fetchall()}:
+        db.execute("ALTER TABLE pending_listings ADD COLUMN past_damage TEXT")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_pending_past_damage ON pending_listings(vin) WHERE past_damage IS NOT NULL")
+    if not db.execute("SELECT 1 FROM schema_migrations WHERE version = 38").fetchone():
+        from validation import past_damage_in_text
+        for r in db.execute("SELECT id, raw_title, raw_description FROM pending_listings "
+                            "WHERE status IN ('approved', 'pending')").fetchall():
+            if quote := past_damage_in_text(r["raw_title"], r["raw_description"]):
+                db.execute("UPDATE pending_listings SET past_damage = ? WHERE id = ?", (quote[:300], r["id"]))
+        db.execute("INSERT INTO schema_migrations(version,name) VALUES(38,'past_damage')")
+
+    # ── Migration 39: cars the user said are not one ─────────────────────────
+    # webapp.services.duplicates proposes cars that look like one car under two IDs; a pair the user
+    # rejects is kept here (VINs in sorted order) so it is not proposed again.
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS not_same_cars (
+            vin_a      TEXT NOT NULL,
+            vin_b      TEXT NOT NULL,
+            decided_at TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (vin_a, vin_b)
+        )""")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(39,'not_same_cars')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()
@@ -951,12 +1035,14 @@ def make_placeholder_vin(source: str, source_listing_id: str) -> str:
 def resolve_placeholder(old_vin: str, new_vin: str,
                          reason: str = "placeholder resolved",
                          corrected_by: str = "manual",
-                         source_method: str = "manual"):
+                         source_method: str = "manual",
+                         conn=None):
     """
-    Re-key all data from a placeholder VIN to a real/corrected VIN.
-    FK cascade handles child tables; the correction is fully logged.
+    Re-key all data from a placeholder VIN to a real/corrected VIN (or merge it into the car that
+    already has that VIN). FK cascade handles child tables; the correction is fully logged.
+    conn: a connection to work in (committed here, left open); without one, its own is opened.
     """
-    db = get_db()
+    db = conn or get_db()
     try:
         row = db.execute("SELECT * FROM vehicles WHERE vin=?", (old_vin,)).fetchone()
         if not row:
@@ -1007,7 +1093,8 @@ def resolve_placeholder(old_vin: str, new_vin: str,
         """, (old_vin, new_vin, reason, corrected_by, source_method))
         db.commit()
     finally:
-        db.close()
+        if conn is None:
+            db.close()
 
 
 if __name__ == "__main__":

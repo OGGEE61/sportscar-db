@@ -59,22 +59,12 @@
     <button type="button" class="btn btn-outline-success btn-sm" id="approve-all-vin-btn">
       Zatwierdź wszystkie z VIN-em
     </button>
-    <button type="button" class="btn btn-warning btn-sm" id="reject-novin-btn">
-      Odrzuć wszystkie bez VIN-u
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="approve-all-novin-btn"
+            title="Ogłoszenia bez prawdziwego VIN-u trafią do bazy jako auta bez VIN-u. VIN za „Pokaż VIN” czeka na odsłonięcie.">
+      Zatwierdź wszystkie bez VIN-u
     </button>
     <button type="button" class="btn btn-outline-danger btn-sm" id="reject-all-btn">
       Odrzuć wszystkie
-    </button>
-  </div>
-</div>
-{% endif %}
-
-<!-- Bulk action bar (only in approved tab) -->
-{% if status_filter == 'approved' %}
-<div class="d-flex flex-wrap align-items-center gap-2 gap-md-3 mb-3 p-2 bg-light border rounded">
-  <div class="d-flex flex-wrap gap-2 ms-md-auto">
-    <button type="button" class="btn btn-warning btn-sm" id="reject-approved-novin-btn">
-      Odrzuć wszystkie bez VIN-u
     </button>
   </div>
 </div>
@@ -517,57 +507,39 @@ if (rejectAllBtn) {
   };
 }
 
-const rejectNovinBtn = document.getElementById('reject-novin-btn');
-if (rejectNovinBtn) {
-  rejectNovinBtn.onclick = (e) => {
-    e.preventDefault();
-    if (!confirm('Odrzucić WSZYSTKIE oczekujące ogłoszenia{% if source %} {{ source|upper }}{% endif %} bez poprawnego VIN-u?')) return;
-    rejectNovinBtn.disabled = true;
-    runOneRequest('/review/bulk_reject_novin?{{ 'source=' ~ source if source else '' }}',
-                  'Odrzucam ogłoszenia bez VIN-u', 'Gotowe. Odświeżam…')
-      .then(ok => ok ? setTimeout(() => window.location.reload(), 800) : (rejectNovinBtn.disabled = false));
-  };
-}
-
-const rejectApprovedNovinBtn = document.getElementById('reject-approved-novin-btn');
-if (rejectApprovedNovinBtn) {
-  rejectApprovedNovinBtn.onclick = (e) => {
-    e.preventDefault();
-    if (!confirm('Odrzucić WSZYSTKIE zatwierdzone ogłoszenia bez poprawnego VIN-u? Usunie to całkowicie ich profile aut and observation data.')) return;
-    rejectApprovedNovinBtn.disabled = true;
-    runOneRequest('/review/bulk_reject_approved_novin?{{ 'source=' ~ source if source else '' }}',
-                  'Odrzucam zatwierdzone ogłoszenia bez VIN-u', 'Gotowe. Odświeżam…')
-      .then(ok => ok ? setTimeout(() => window.location.reload(), 800) : (rejectApprovedNovinBtn.disabled = false));
-  };
-}
-
-// Approve every pending listing with a valid VIN (all pages, current source filter), one request
-// per listing like "Approve selected", so no single request runs long
-const approveAllVinBtn = document.getElementById('approve-all-vin-btn');
-if (approveAllVinBtn) {
-  approveAllVinBtn.onclick = async (e) => {
+// Approve every pending listing with a real VIN, or ("without") every one without (they become cars
+// without a VIN), all pages, current source filter: one request per listing like "Approve selected",
+// so no single request runs long
+function approveAllButton(id, without) {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  const what = without ? 'bez VIN-u' : 'z VIN-em';
+  btn.onclick = async (e) => {
     e.preventDefault();
     let ids;
     try {
-      const res = await fetch('/review/pending_with_vin?{{ 'source=' ~ source if source else '' }}');
+      const res = await fetch('/review/pending_with_vin?{{ 'source=' ~ source ~ '&' if source else '' }}' + (without ? 'without=1' : ''));
       if (!res.ok) throw new Error('HTTP ' + res.status);
       ids = (await res.json()).ids;
     } catch (err) {
-      showToast('Błąd', 'Nie udało się wczytać ogłoszeń z VIN-em: ' + err.message, 'danger');
+      showToast('Błąd', `Nie udało się wczytać ogłoszeń ${what}: ` + err.message, 'danger');
       return;
     }
     if (!ids.length) {
-      showToast('Nic do zatwierdzenia', 'Żadne oczekujące ogłoszenie{% if source %} {{ source|upper }}{% endif %} nie ma poprawnego VIN-u.', 'info');
+      showToast('Nic do zatwierdzenia', `Żadne oczekujące ogłoszenie{% if source %} {{ source|upper }}{% endif %} ${what}.`, 'info');
       return;
     }
-    if (!confirm(`Zatwierdzić WSZYSTKIE (${ids.length}) oczekujące ogłoszenia{% if source %} {{ source|upper }}{% endif %} z poprawnym VIN-em?`)) return;
+    const extra = without ? ' Trafią do bazy jako auta bez VIN-u.' : '';
+    if (!confirm(`Zatwierdzić WSZYSTKIE (${ids.length}) oczekujące ogłoszenia{% if source %} {{ source|upper }}{% endif %} ${what}?${extra}`)) return;
 
-    approveAllVinBtn.disabled = true;
-    await approveOneByOne(ids, `Zatwierdzam ogłoszenia z VIN-em: ${ids.length}`);
-    approveAllVinBtn.disabled = false;
+    btn.disabled = true;
+    await approveOneByOne(ids, `Zatwierdzam ogłoszenia ${what}: ${ids.length}`);
+    btn.disabled = false;
     setTimeout(() => window.location.reload(), 1500);
   };
 }
+approveAllButton('approve-all-vin-btn', false);
+approveAllButton('approve-all-novin-btn', true);
 
 const clearRejectedBtn = document.getElementById('clear-rejected-btn');
 if (clearRejectedBtn) {

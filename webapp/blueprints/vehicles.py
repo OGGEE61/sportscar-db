@@ -10,7 +10,7 @@ from webapp.helpers import (CC_MAX, CC_MIN, CC_STEP, FUELS, NOW, WRONG_MODEL, WR
 from webapp.regions import CITY_TO_REGION, REGION_NAMES
 from webapp.services import verification
 from webapp.services.photos import store_photo
-from webapp.services.plates import (card_plates, check_card_in_cepik, normalize_plate, plate_card_hints,
+from webapp.services.plates import (REGISTERED_HINTS, card_plates, check_card_in_cepik, normalize_plate, plate_card_hints,
                                     plate_check_plan)
 from validation import MARKETS, MIN_FIRST_REGISTRATION_YEAR, ORIGIN_UNKNOWN, OVERSEAS_ORIGINS
 
@@ -135,11 +135,15 @@ def _vehicles_page(favorites_only: bool):
         # Not a number: no car has that ID, so the list is empty rather than unfiltered
         wheres.append("v.car_id = ?"); params.append(int(car_id) if car_id.isdigit() else -1)
     if q:
-        wheres.append("(v.make LIKE ? OR v.model LIKE ? OR v.vin LIKE ? OR v.variant LIKE ?)")
-        params += [f"%{q}%"] * 4
+        # The plate as stored or typed with spaces ("WE 1KM05"): compared without them
+        wheres.append("(v.make LIKE ? OR v.model LIKE ? OR v.vin LIKE ? OR v.variant LIKE ? "
+                      "OR UPPER(REPLACE(COALESCE(v.registration_plate, ''), ' ', '')) LIKE ?)")
+        params += [f"%{q}%"] * 4 + [f"%{q.replace(' ', '').upper()}%"]
     if make:
         wheres.append("v.make = ?"); params.append(make)
-    if status:
+    if status == "real":    # every car with a VIN (verified or not), the cars without one left out
+        wheres.append("v.vin_status != 'placeholder'")
+    elif status:
         wheres.append("v.vin_status = ?"); params.append(status)
     if source:
         wheres.append("v.vin IN (SELECT vin FROM listing_observations WHERE source = ?)"); params.append(source)
@@ -278,13 +282,17 @@ def to_check_context(conn, vin, message=None, ok=True, needs_force=False):
         plan = plate_check_plan(conn, vin).get(card["id"])
         reading = normalize_plate(card["detected_plate"])
         card["hints"] = plate_card_hints(plan) if plan else []
+        registered = conn.execute("SELECT MAX(registered_in_pl) FROM pending_listings WHERE vin = ?", (vin,)).fetchone()[0]
+        if registered in REGISTERED_HINTS:
+            card["hints"].insert(0, REGISTERED_HINTS[registered])
         card["checks_left"] = len(plan["todo"]) if plan else 0
         # Only a reading that can be a Polish plate is offered; a junk one (a dealer badge) leaves the field empty
         card["suggested"] = (card_plates(reading, plan["car_plate"] if plan else None)[:1] or [""])[0]
         card["date"] = (plan["dates"][:1] or [""])[0] if plan else ""
     # Bielik disagreeing with the stored origin market: decided here as on the Weryfikacja page
-    origin = conn.execute("""
-        SELECT vin, origin_market, ai_suggested_market, ai_reasoning FROM vehicles WHERE vin = ? AND ai_conflict = 1
+    origin = conn.execute(f"""
+        SELECT vin, origin_market, ai_suggested_market, ai_reasoning, ai_conflict, origin_hint_market, origin_hint
+        FROM vehicles v WHERE vin = ? AND {verification.origin_open_sql("v")}
     """, (vin,)).fetchone()
     return {"vin": vin, "card": card, "notes": verification.review_notes(conn, vin=vin), "origin": origin,
             "markets": MARKETS, "unknown": ORIGIN_UNKNOWN,
@@ -436,6 +444,8 @@ def vehicle_detail(vin):
             c_dict = dict(cepik_row)
             c_dict["odometer_history"] = json.loads(c_dict["odometer_history_json"]) if c_dict.get("odometer_history_json") else []
             c_dict["events"] = json.loads(c_dict["events_json"]) if c_dict.get("events_json") else []
+            # "Potwierdzone w CEPiK" (webapp.services.verification.cepik_confirmed_sql)
+            c_dict["confirmed"] = (c_dict["fetched_at"] or "") >= (vehicle["last_ad_at"] or "")
             cepik_data = c_dict
     except Exception:
         cepik_data = None
@@ -453,9 +463,13 @@ def vehicle_detail(vin):
     # origin market tells: where the VIN says it was built does not (every X3 is built in the USA,
     # also those sold in Europe).
     north_american = vehicle["origin_market"] in OVERSEAS_ORIGINS
+    # Not decided yet, but the ads list equipment only North American cars have (validation.north_american_equipment)
+    equipment_hint = (vehicle["origin_hint"] if not north_american and vehicle["origin_hint_market"]
+                      and not vehicle["origin_checked_at"] else None)
     return render_template("vehicle.html",
         vehicle=vehicle,
         north_american=north_american,
+        equipment_hint=equipment_hint,
         wrong_model=wrong_model,
         damage_marks=damage_marks,
         sold_damaged=sold_damaged,

@@ -1,11 +1,12 @@
 import json
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
-from db import get_db, make_placeholder_vin
+from markupsafe import escape
+from db import get_db
 from webapp.helpers import damage_reason_sql, is_plausible_vin
 from webapp.services import verification
 from webapp.services.listings import _approve_listing
-from validation import MARKETS, ORIGIN_UNKNOWN
+from validation import MARKETS, ORIGIN_UNKNOWN, vin_fits_make
 
 bp = Blueprint("review", __name__)
 
@@ -60,7 +61,7 @@ def review_queue():
 
 
 def _origin_conflict_count(conn):
-    return conn.execute("SELECT COUNT(*) FROM vehicles WHERE ai_conflict = 1").fetchone()[0]
+    return conn.execute(f"SELECT COUNT(*) FROM ({verification.ORIGIN_OPEN_VINS})").fetchone()[0]
 
 
 def origin_conflicts(conn):
@@ -69,14 +70,15 @@ def origin_conflicts(conn):
     # Both queries read only the flagged cars through idx_vehicles_ai_conflict and idx_pending_vin.
     # Sorting and the status filter are done here: in SQL the planner takes the make/model and
     # status indexes instead, which read the whole tables.
-    cars = sorted(conn.execute("""
-        SELECT car_id, vin, make, model, variant, year, origin_market, ai_suggested_market, ai_reasoning, ai_ad_count
-        FROM vehicles WHERE ai_conflict = 1
+    cars = sorted(conn.execute(f"""
+        SELECT car_id, vin, make, model, variant, year, origin_market, ai_suggested_market, ai_reasoning, ai_ad_count,
+               ai_conflict, origin_hint_market, origin_hint
+        FROM vehicles WHERE vin IN ({verification.ORIGIN_OPEN_VINS})
     """).fetchall(), key=lambda c: (c["make"] or "", c["model"] or "", c["vin"]))
     ads = {}
-    for ad in conn.execute("""
+    for ad in conn.execute(f"""
         SELECT vin, source, source_url, scraped_at, status FROM pending_listings
-        WHERE vin IN (SELECT vin FROM vehicles WHERE ai_conflict = 1)
+        WHERE vin IN ({verification.ORIGIN_OPEN_VINS})
     """):
         if ad["status"] in ("approved", "pending"):
             ads.setdefault(ad["vin"], []).append(ad)
@@ -117,12 +119,23 @@ def verify():
     page = max(request.args.get("page", 1, type=int) or 1, 1)
     conn = get_db()
     counts = verification.verify_counts(conn)
-    cars, total = verification.verify_cars(conn, issue, q, page)
+    cars, total = verification.verify_cars(conn, issue, q, page, total=counts[issue])
     conn.close()
     pages = max((total + verification.VERIFY_PER_PAGE - 1) // verification.VERIFY_PER_PAGE, 1)
     return render_template("verify.html", cars=cars, total=total, counts=counts, issue=issue, q=q, page=page,
                            pages=pages, issues=verification.VERIFY_ISSUES, topics=verification.NOTE_TOPICS,
                            markets=MARKETS, unknown=ORIGIN_UNKNOWN)
+
+
+@bp.route("/verify/past_damage/<path:vin>", methods=["POST"])
+def verify_past_damage(vin):
+    """The row's "Dodaj wpis" / "To nie szkoda" for an ad that tells of a damage behind the car (htmx)."""
+    conn = get_db()
+    try:
+        message = verification.decide_past_damage(conn, vin, request.form.get("action"))
+    finally:
+        conn.close()
+    return f'<div class="verify-detail small text-success"><i class="bi bi-check-lg"></i> {escape(message)}</div>'
 
 
 @bp.route("/review/origins")
@@ -278,18 +291,22 @@ def review_bulk_approve():
 
 @bp.route("/review/pending_with_vin")
 def review_pending_with_vin():
-    """Ids of pending listings with a plausible VIN, for "Approve all with VIN".
-
-    The counterpart of bulk_reject_novin (same check, same source filter). The page approves them
-    one by one through review_approve, as "Approve selected" does, so no request runs long.
+    """Ids of pending listings with a real VIN (plausible, of the ad's make), for "Approve all with
+    VIN"; with ?without=1 the others, for "Approve all without VIN": they become cars without a VIN
+    (_approve_listing), except an Otomoto VIN still behind "Show VIN", which the reveal job fills in.
+    The page approves them one by one through review_approve, as "Approve selected" does, so no
+    request runs long. Same source filter as the page.
     """
     src_sql, src_params = _source_scope()
+    without = request.args.get("without") == "1"
     conn = get_db()
     pending = conn.execute(
-        f"SELECT id, vin FROM pending_listings WHERE status='pending'{src_sql} ORDER BY scraped_at DESC",
-        src_params).fetchall()
+        f"SELECT id, vin, make, source, vin_confidence FROM pending_listings WHERE status='pending'{src_sql} "
+        "ORDER BY scraped_at DESC", src_params).fetchall()
     conn.close()
-    return {"ids": [p["id"] for p in pending if is_plausible_vin(p["vin"])]}
+    has_vin = lambda p: is_plausible_vin(p["vin"]) and vin_fits_make(p["vin"], p["make"])
+    return {"ids": [p["id"] for p in pending
+                    if (not has_vin(p) and not vin_awaits_reveal(p) if without else has_vin(p))]}
 
 
 def vin_awaits_reveal(listing) -> bool:
@@ -311,52 +328,6 @@ def _flash_skipped(skipped):
     if skipped:
         flash(f"Pominięto {skipped}: VIN jest w ogłoszeniu za „Pokaż VIN” i czeka na odsłonięcie. "
               "Te ogłoszenia zostają w Kolejce.", "warning")
-
-
-@bp.route("/review/bulk_reject_novin", methods=["POST"])
-def review_bulk_reject_novin():
-    src_sql, src_params = _source_scope()
-    conn = get_db()
-    pending = conn.execute(
-        f"SELECT id, vin, source, vin_confidence FROM pending_listings WHERE status='pending'{src_sql}",
-        src_params).fetchall()
-    count = waiting = 0
-    for p in pending:
-        if is_plausible_vin(p["vin"]):
-            continue
-        if vin_awaits_reveal(p):
-            waiting += 1
-            continue
-        conn.execute("UPDATE pending_listings SET status='rejected', review_notes='Missing/Invalid VIN' WHERE id=?", (p["id"],))
-        count += 1
-    conn.commit()
-    conn.close()
-    flash(f"Odrzucono {count} ogłoszeń bez VIN-u lub z błędnym VIN-em."
-          + (f" Pominięto {waiting}: VIN jest w ogłoszeniu za „Pokaż VIN” i czeka na odsłonięcie." if waiting else ""),
-          "success")
-    return redirect(url_for("review.review_queue", source=request.args.get("source") or None))
-
-
-@bp.route("/review/bulk_reject_approved_novin", methods=["POST"])
-def review_bulk_reject_approved_novin():
-    src_sql, src_params = _source_scope()
-    conn = get_db()
-    approved = conn.execute(
-        f"SELECT id, vin, source, source_listing_id FROM pending_listings WHERE status='approved'{src_sql}",
-        src_params).fetchall()
-    count = 0
-    for p in approved:
-        if not is_plausible_vin(p["vin"]):
-            # Also clean up the vehicle profile that got created using the placeholder VIN
-            placeholder = make_placeholder_vin(p["source"] or "olx", p["source_listing_id"] or str(p["id"]))
-            conn.execute("DELETE FROM vehicles WHERE vin=?", (placeholder,))
-            
-            conn.execute("UPDATE pending_listings SET status='rejected', review_notes='Missing/Invalid VIN - Retroactively Rejected' WHERE id=?", (p["id"],))
-            count += 1
-    conn.commit()
-    conn.close()
-    flash(f"Odrzucono {count} zatwierdzonych ogłoszeń bez poprawnego VIN-u i usunięto profile ich aut.", "success")
-    return redirect(url_for("review.review_queue", status="approved", source=request.args.get("source") or None))
 
 
 @bp.route("/review/bulk_reject", methods=["POST"])

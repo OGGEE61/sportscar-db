@@ -3,6 +3,7 @@ from webapp.helpers import is_valid_registration_plate, safe_float, safe_int
 from webapp.regions import CITY_TO_REGION
 from webapp.model_catalog import assign_model_id
 from webapp.services.plates import normalize_plate
+from validation import is_plausible_vin, north_american_equipment, vin_fits_make
 def infer_vehicle_specs(make, model, variant="", raw_title=""):
     """Infer known model specs for performance cars if fields are empty."""
     text = f"{make or ''} {model or ''} {variant or ''} {raw_title or ''}".lower()
@@ -125,13 +126,6 @@ def _approve_listing(conn, listing, overrides=None):
     if not overrides:
         enriched = _enrich_otomoto_ad(listing.get("source_url"))
 
-    vin = (overrides.get("vin") or listing["vin"] or "").strip().upper()
-    if not vin or len(vin) != 17:
-        vin = make_placeholder_vin(
-            listing["source"] or "olx",
-            listing["source_listing_id"] or str(listing["id"])
-        )
-
     def _get(key, cast=None):
         val = overrides.get(key)
         if not val and key in listing.keys():
@@ -141,6 +135,16 @@ def _approve_listing(conn, listing, overrides=None):
         if val is None or val == "":
             return None
         return cast(val) if cast else val
+
+    # An ad without a real VIN (none, a fake one, one of another make) becomes a car without a VIN:
+    # a placeholder for this ad, kept with its sightings and price history. When the ad later shows
+    # its VIN, the car moves to it (api_ingest_pending, db.resolve_placeholder).
+    vin = (overrides.get("vin") or listing["vin"] or "").strip().upper()
+    if not (is_plausible_vin(vin) and vin_fits_make(vin, _get("make"))):
+        vin = make_placeholder_vin(
+            listing["source"] or "olx",
+            listing["source_listing_id"] or str(listing["id"])
+        )
 
     raw_title = listing["raw_title"] if "raw_title" in listing.keys() else ""
     inferred = infer_vehicle_specs(
@@ -176,14 +180,25 @@ def _approve_listing(conn, listing, overrides=None):
     else:
         initial_status = "unverified"
 
-    # An origin market a person decided on /review/origins (origin_checked_at) is not overwritten
+    # Equipment only North American cars have: a hint for the Weryfikacja page, kept until a newer ad shows another
+    hint_market, hint_reasons = north_american_equipment(listing.get("raw_description"))
+    hint = "Kody wyposażenia z ogłoszenia: " + "; ".join(hint_reasons) if hint_market else None
+
+    # An origin market a person decided on /review/origins (origin_checked_at) is not overwritten.
+    # A newer ad's first registration date replaces the car's, except: the date CEPiK confirmed (the
+    # car has a report) stays, and a 1 January date (often an ad giving only the year) does not replace
+    # another date. 1 January is still kept when the car has no date: for an import whose foreign
+    # registration is known only by year, CEPiK itself holds 1 January.
+    # last_ad_at is when the car's newest ad was first seen. An ad newer than the car's check
+    # ("Dane sprawdzone") takes the check back: the car may have changed since (a new owner, a crash),
+    # and newer than its CEPiK report, it has the report fetched again (scripts.fetch_cepik.cars_to_check).
     conn.execute("""
         INSERT INTO vehicles
           (vin, make, model, variant, year, body_type,
            engine_cc, engine_cyl, power_hp, fuel_type, drivetrain, transmission,
            color_ext, color_int, equipment, registration_plate, first_registration_date, origin_market,
-           vin_status, source_method)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+           vin_status, source_method, origin_hint_market, origin_hint, last_ad_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(vin) DO UPDATE SET
           make        = COALESCE(excluded.make, make),
           model       = COALESCE(excluded.model, model),
@@ -196,11 +211,20 @@ def _approve_listing(conn, listing, overrides=None):
           drivetrain  = COALESCE(excluded.drivetrain, drivetrain),
           transmission= COALESCE(excluded.transmission, transmission),
           registration_plate = COALESCE(excluded.registration_plate, registration_plate),
-          first_registration_date = COALESCE(excluded.first_registration_date, first_registration_date),
+          first_registration_date = CASE
+              WHEN COALESCE(excluded.first_registration_date, '') = '' THEN first_registration_date
+              WHEN COALESCE(first_registration_date, '') = '' THEN excluded.first_registration_date
+              WHEN EXISTS (SELECT 1 FROM cepik_reports cr WHERE cr.vin = vehicles.vin) THEN first_registration_date
+              WHEN excluded.first_registration_date LIKE '%-01-01' THEN first_registration_date
+              ELSE excluded.first_registration_date END,
           origin_market = CASE WHEN origin_checked_at IS NULL
                                THEN COALESCE(excluded.origin_market, origin_market) ELSE origin_market END,
           color_int   = COALESCE(excluded.color_int, color_int),
           equipment   = COALESCE(excluded.equipment, equipment),
+          origin_hint_market = COALESCE(excluded.origin_hint_market, origin_hint_market),
+          origin_hint = COALESCE(excluded.origin_hint, origin_hint),
+          last_ad_at  = CASE WHEN excluded.last_ad_at > COALESCE(last_ad_at, '') THEN excluded.last_ad_at ELSE last_ad_at END,
+          data_checked_at = CASE WHEN excluded.last_ad_at > data_checked_at THEN NULL ELSE data_checked_at END,
           updated_at  = datetime('now')
     """, (
         vin,
@@ -223,6 +247,9 @@ def _approve_listing(conn, listing, overrides=None):
         _get("origin_market"),
         initial_status,
         f"scraper-{listing['source']}",
+        hint_market,
+        hint,
+        listing["scraped_at"],
     ))
 
     conn.execute("""
@@ -251,9 +278,9 @@ def _approve_listing(conn, listing, overrides=None):
 
     conn.execute("""
         UPDATE pending_listings
-        SET status='approved', reviewed_at=datetime('now'), review_notes=?
+        SET status='approved', reviewed_at=datetime('now'), review_notes=?, vin=?
         WHERE id=?
-    """, (overrides.get("notes"), listing["id"]))
+    """, (overrides.get("notes"), vin, listing["id"]))
 
     local_photo = listing["local_photo"] if "local_photo" in listing.keys() else None
     if local_photo:

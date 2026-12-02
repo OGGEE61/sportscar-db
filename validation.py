@@ -48,6 +48,15 @@ def is_plausible_vin(vin: str) -> bool:
     serial = vin[-6:]
     if len(set(serial)) == 1 or vin[-5:] in "0123456789" or vin[-5:] in "9876543210":
         return False
+    # The last 5 all the same (WBSTS010609B33333, WP1AG2A53HLB00000) or a run of 6 digits near the end
+    # (WBSXH6XXXE1234566): typed by a seller hiding the VIN. A real car with such a serial is about one
+    # in 10,000, and it is not lost: an ad without a plausible VIN is kept as a car without a VIN.
+    if len(set(vin[-5:])) == 1 or any(vin[i:i + 6] in "0123456789" or vin[i:i + 6] in "9876543210"
+                                      for i in range(9, 12)):
+        return False
+    # A masked part anywhere (WDDXXX0771F326915): no real VIN has three X in a row
+    if "XXX" in vin:
+        return False
 
     # RULE 4: the WMI (first 3 characters) must match a make in the DB (BMW, Audi, Merc, Porsche, Toyota, Alpina)
     valid_wmi = (
@@ -66,6 +75,31 @@ def is_plausible_vin(vin: str) -> bool:
         return False
 
     return True
+
+
+# The manufacturer codes (WMI, the VIN's first characters) of each make the scrapers collect. A VIN
+# whose code belongs to another of these makes is not the car's own (a Porsche 911 VIN in an Audi R8
+# ad): it would link the ad to another car. Codes not listed here say nothing either way.
+_MAKE_WMIS = {
+    "audi": ("WAU", "WUA", "TRU", "WA1"),
+    "bmw": ("WBA", "WBS", "WBY", "5UX", "5YM", "3MW", "3MF"),
+    "mercedes": ("WDB", "WDD", "WDC", "W1N", "W1K", "VAG", "VAD"),
+    "porsche": ("WP0", "WP1"),
+    "toyota": ("JT",),
+}
+# Alpinas are built on BMWs and often carry BMW's codes
+_MAKE_WMIS["alpina"] = ("WAP",) + _MAKE_WMIS["bmw"]
+
+
+def vin_fits_make(vin: str, make: str) -> bool:
+    """False when the VIN's manufacturer code belongs to another make than the ad's, True otherwise
+    (including a make or a code not in _MAKE_WMIS)."""
+    vin = (vin or "").upper()
+    make = (make or "").strip().lower()
+    own = next((codes for name, codes in _MAKE_WMIS.items() if make.startswith(name)), None)
+    if own is None or vin.startswith(own):
+        return True
+    return not any(vin.startswith(codes) for name, codes in _MAKE_WMIS.items() if name != "alpina")
 
 
 def is_valid_registration_plate(plate: str) -> bool:
@@ -223,6 +257,45 @@ def damage_in_text(title, description):
     return None
 
 
+
+# Damage the ad says the car had and that is behind it (repaired, or bought damaged and fixed): the
+# car's history, not an offer of a damaged car (damage_in_text). It is not marked "Uszkodzony"; a
+# person adds it to the damage history from the Weryfikacja page, so a wrong match costs one click.
+_PAST_DAMAGE = re.compile(
+    r"(?:sprowadzon|kupion|zakupion|przywiezion|importowan)\w*\s+(?:\w+\s+){0,6}?"
+    r"(?:z|po)\s+(?:\w+\s+){0,2}?(?:szkod|uszkodzeni|kolizj|stłuczk|wypadk)|"
+    r"(?:sprowadzon|kupion)\w*\s+(?:\w+\s+){0,4}?(?:i|oraz)\s+(?:\w+\s+)?naprawion|"
+    r"(?:\bpo|\bz)\s+(?:\w+\s+){0,2}?(?:szkodzie|kolizji|stłuczce|wypadku)\b(?!\s*\??\s*(?:nie|nigdy))|"
+    r"\bpo\s+naprawie\s+(?:\w+\s+)?(?:przodu|tyłu|boku|zderzaka|błotnika|maski|drzwi|blacharsk|lakierniczej|powypadkowej)|"
+    r"\b(?:był|była|było|zostało|został|została)\s+(?:\w+\s+){0,3}?(?:uszkodzon|rozbit|naprawian\w*\s+po)|"
+    r"(?:miał|miała|miało|posiada)\w*\s+(?:\w+\s+){0,3}?(?:szkod|kolizj|stłuczk|uszkodzeni)|"
+    r"(?:w|z)\s+(?:swojej\s+|jego\s+)?histori\w*\s+(?:\w+\s+){0,2}?(?:szkod|kolizj|stłuczk|uszkodzeni)|"
+    r"zdjęci\w*\s+(?:\w+\s+){0,2}?(?:uszkodze|sprzed\s+naprawy|szkody|z\s+naprawy|naprawy)")
+# The same sentence says there was no damage, or the match is about something else
+_NO_PAST_DAMAGE = re.compile(
+    # Not "bezwypadkowy": sellers write it and still tell of a parking scrape in the same sentence
+    r"\b" + _NOT_DAMAGED + r"(?:szkod|kolizj|stłucz|uszkodz|wypadk)|"
+    r"(?:nie|nigdy)\s+(?:\w+\s+){0,2}(?:był|miał)\w*\s+(?:\w+\s+){0,2}(?:uszkodz|rozbit|szkod|kolizj)|"
+    r"obcierk|ryski|odprysk|"
+    r"nie\s+jest\s+(?:\w+\s+){0,4}?(?:odbudow|po\s+(?:\w+\s+)?(?:wypadk|szkod|kolizj))|"   # "nie jest to egzemplarz odbudowany po wypadku"
+    r"hamowani\w*\s+po\s+kolizji|"                                                         # equipment: braking after a collision
+    r"\b(?:jeśli|jeżeli|gdyby)\b")                                                          # "jeśli coś było uszkodzone"
+
+
+def past_damage_in_text(title, description):
+    """The wording that says the car was damaged before (and repaired), or None. An ad that offers the
+    car as damaged now is damage_in_text's: None here."""
+    if damage_in_text(title, description):
+        return None
+    text = " ".join(_TAGS.sub(" ", f"{title or ''}. {description or ''}").lower().replace("&amp;", "&")
+                    .replace("nie groźn", "niegroźn").split())
+    for sentence in re.split(r"(?<=[.!?])\s+|\s[-–•*]\s", text):
+        m = _PAST_DAMAGE.search(sentence)
+        # Only near the match: a long sentence without stops can deny something else far away
+        if m and not _NO_PAST_DAMAGE.search(sentence[max(0, m.start() - 80):m.end() + 80]):
+            return sentence[max(0, m.start() - 60):m.end() + 80].strip()
+    return None
+
 # ── Import offers of brokers ──────────────────────────────────────────────────
 # A broker lists a car still at an auction or a dealer abroad (USA, Canada, Japan, Korea): the price
 # is an estimate of what the car would cost to buy and bring, not a price of a car in Poland. Its
@@ -242,3 +315,39 @@ def is_import_offer(title, description) -> bool:
     text = " ".join(_TAGS.sub(" ", f"{title or ''} {description or ''}").replace("\\", "")
                     .replace("&nbsp;", " ").lower().split())
     return bool(_IMPORT_OFFER.search(text))
+
+
+# Equipment that only North American cars have, as the ads list it (BMW option codes with their Polish
+# names, Mercedes codes with their English ones). An ad that names one is very likely an import from
+# the USA or Canada even when it says nothing about the origin. These are hints for a person to decide
+# on (the Weryfikacja page), not an origin market: a European car can be described with a US build
+# sheet copied from a decoder.
+NORTH_AMERICAN_EQUIPMENT = (
+    ("Kanada", "wersja na Kanadę", r"wersja krajowa\W{0,3}\(?kanad|canad(?:a|ian) version|\b460\s+canada"),
+    ("USA", "wersja na USA", r"wersja krajowa\W{0,3}\(?(?:usa|stany)|\bu\.?\s?s\.?a?\.? version|\b494\s+u\.?s\.?\b"),
+    ("USA", "tuner satelitarny (SiriusXM, tylko USA i Kanada)",
+     r"(?:tuner|radio|odbiornik)\w*\s+satelit|satelit\w*\s+(?:tuner|radio)|satellite (?:radio|tuner)|sirius"),
+    ("USA", "VIN widoczny przez szybę (8SM, wymóg USA)",
+     r"\b(?:s0?)?8sm\b|numer identyfikacyjny\w*\s+(?:samochodu|pojazdu)?\s*widoczn|identification label under windshield"),
+    ("USA", "licznik w milach z opisami po angielsku", r"instrument with miles"),
+)
+
+
+def north_american_equipment(description: str):
+    """(market, reasons) when the ad lists equipment only North American cars have, else (None, []).
+    Canada wins over the USA when both appear (a Canadian car has the satellite tuner too)."""
+    text = (description or "").lower()
+    found = [(market, reason) for market, reason, pattern in NORTH_AMERICAN_EQUIPMENT if re.search(pattern, text)]
+    if not found:
+        return None, []
+    market = "Kanada" if any(m == "Kanada" for m, _ in found) else "USA"
+    return market, [reason for _, reason in found]
+
+
+def yes_no(value):
+    """1 / 0 for a portal's yes-or-no field ("1"/"0", True/False), None when it is missing or unclear."""
+    if value is True or value in ("1", 1):
+        return 1
+    if value is False or value in ("0", 0):
+        return 0
+    return None
