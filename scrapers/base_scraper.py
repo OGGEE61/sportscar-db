@@ -1406,6 +1406,23 @@ def _parse_otomoto_cards(soup: BeautifulSoup, page_text: str):
     return cards
 
 
+def _olx_result_count(html: str):
+    """Number of results an olx.pl list page reports, 0 for an empty search, None when
+    the page states neither (not a results page: block page, layout change).
+
+    An empty search is filled with unrelated 'recommended' ads from the whole site
+    ("Nie znaleźliśmy żadnych wyników, ale poniżej znajdziesz..."), a fresh set on every
+    page, so those pages must never be scraped as results. Every page also carries that
+    sentence in its embedded translations (inside quotes), so only the visible text counts.
+    """
+    m = re.search(r"Znaleźliśmy\s+(?:ponad\s+)?([\d\s\xa0]+?)\s*ogłosz", html)
+    if m:
+        return int(re.sub(r"\D", "", m.group(1)) or 0)
+    if re.search(r">\s*Nie znaleźliśmy żadnych wyników", html):
+        return 0
+    return None
+
+
 def _parse_olx_cards(soup: BeautifulSoup):
     """Extract cards from an olx.pl list page using DOM structure.
 
@@ -1670,13 +1687,17 @@ def run(cfg: ScraperConfig, post_to_api: bool = True) -> list:
             else:
                 cards = _parse_olx_cards(soup)
                 if site_total is None:
-                    m = re.search(r"Znaleźliśmy\s+([\d\s\xa0]+?)\s*ogłosz", r.text)
-                    if m:
-                        site_total = int(re.sub(r"\D", "", m.group(1)) or 0)
-                        if site_total == 0:
-                            # OLX fills an empty result with unrelated 'recommended' ads
-                            print("  OLX reports 0 results for these filters -- stopping.")
-                            break
+                    site_total = _olx_result_count(r.text)
+                    if site_total is None:
+                        # Without a result count the cards may be OLX's site-wide
+                        # recommendations, not this search: never store those
+                        print("  No OLX result count on the page -- stopping.")
+                        clean_finish = False
+                        break
+                    if site_total == 0:
+                        # OLX fills an empty result with unrelated 'recommended' ads
+                        print("  OLX reports 0 results for these filters -- stopping.")
+                        break
     
             if not cards:
                 print("  No cards found -- stopping.")
