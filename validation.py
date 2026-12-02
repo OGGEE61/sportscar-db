@@ -48,6 +48,15 @@ def is_plausible_vin(vin: str) -> bool:
     serial = vin[-6:]
     if len(set(serial)) == 1 or vin[-5:] in "0123456789" or vin[-5:] in "9876543210":
         return False
+    # The last 5 all the same (WBSTS010609B33333, WP1AG2A53HLB00000) or a run of 6 digits near the end
+    # (WBSXH6XXXE1234566): typed by a seller hiding the VIN. A real car with such a serial is about one
+    # in 10,000, and it is not lost: an ad without a plausible VIN is kept as a car without a VIN.
+    if len(set(vin[-5:])) == 1 or any(vin[i:i + 6] in "0123456789" or vin[i:i + 6] in "9876543210"
+                                      for i in range(9, 12)):
+        return False
+    # A masked part anywhere (WDDXXX0771F326915): no real VIN has three X in a row
+    if "XXX" in vin:
+        return False
 
     # RULE 4: the WMI (first 3 characters) must match a make in the DB (BMW, Audi, Merc, Porsche, Toyota, Alpina)
     valid_wmi = (
@@ -66,6 +75,31 @@ def is_plausible_vin(vin: str) -> bool:
         return False
 
     return True
+
+
+# The manufacturer codes (WMI, the VIN's first characters) of each make the scrapers collect. A VIN
+# whose code belongs to another of these makes is not the car's own (a Porsche 911 VIN in an Audi R8
+# ad): it would link the ad to another car. Codes not listed here say nothing either way.
+_MAKE_WMIS = {
+    "audi": ("WAU", "WUA", "TRU", "WA1"),
+    "bmw": ("WBA", "WBS", "WBY", "5UX", "5YM", "3MW", "3MF"),
+    "mercedes": ("WDB", "WDD", "WDC", "W1N", "W1K", "VAG", "VAD"),
+    "porsche": ("WP0", "WP1"),
+    "toyota": ("JT",),
+}
+# Alpinas are built on BMWs and often carry BMW's codes
+_MAKE_WMIS["alpina"] = ("WAP",) + _MAKE_WMIS["bmw"]
+
+
+def vin_fits_make(vin: str, make: str) -> bool:
+    """False when the VIN's manufacturer code belongs to another make than the ad's, True otherwise
+    (including a make or a code not in _MAKE_WMIS)."""
+    vin = (vin or "").upper()
+    make = (make or "").strip().lower()
+    own = next((codes for name, codes in _MAKE_WMIS.items() if make.startswith(name)), None)
+    if own is None or vin.startswith(own):
+        return True
+    return not any(vin.startswith(codes) for name, codes in _MAKE_WMIS.items() if name != "alpina")
 
 
 def is_valid_registration_plate(plate: str) -> bool:
