@@ -231,7 +231,7 @@ def merge_proposals(conn, fetch_photo=None, limit=None):
         # match in every detail
         if strong or (len(medium) >= MIN_MEDIUM and not (has_vin(a) and has_vin(b))):
             # Keep the car with a VIN of its own, else the older one
-            keep, drop = sorted((a, b), key=lambda c: (not has_vin(c), c["car_id"] or 0))
+            keep, drop = sorted((a, b), key=lambda c: (not has_vin(c), abs(c["car_id"] or 0)))
             proposals.append({"merge": drop, "into": keep, "strong": strong, "medium": medium})
     proposals.sort(key=lambda p: (-len(p["strong"]), -len(p["medium"])))
     return proposals[:limit] if limit else proposals

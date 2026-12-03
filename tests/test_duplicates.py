@@ -174,8 +174,9 @@ class DuplicatesCase(unittest.TestCase):
         real_id = self.car(REAL, plate="WI12345")
         plh_id = self.car(PLH, plate="WI12345", sid="77")
         [p] = json.loads(mcp_server.list_merge_proposals(compare_photos=False))
-        self.assertEqual((p["merge"]["id"], p["into"]["id"]), (plh_id, real_id))
-        self.assertIn("Połączono", mcp_server.merge_cars(f"#{plh_id}", f"#{real_id}"))
+        self.assertEqual((plh_id, real_id), (-1, 1))
+        self.assertEqual((p["merge"]["id"], p["into"]["id"]), ("B1", "1"))
+        self.assertIn("Połączono: #B1", mcp_server.merge_cars("#B1", "#1"))
         self.assertEqual(self.vins(), {REAL: real_id})
         conn = db.get_db()
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM listing_observations WHERE vin = ?", (REAL,)).fetchone()[0], 2)
@@ -185,12 +186,12 @@ class DuplicatesCase(unittest.TestCase):
     def test_change_vin(self):
         car_id = self.car("WBS8M9C50J5K11111", sid="555")
         self.assertIn("nie wygląda", mcp_server.change_vin(f"#{car_id}", "WP0ZZZ99ZKS100001"))   # a Porsche VIN
-        # Empty: a fake VIN, so a car without a VIN keyed by its ad, with its ID
-        self.assertIn("UNVERIFIED-OTOMOTO-555", mcp_server.change_vin(f"#{car_id}"))
-        self.assertEqual(self.vins(), {"UNVERIFIED-OTOMOTO-555": car_id})
+        # Empty: a fake VIN, so a car without a VIN keyed by its ad, with an ID of that series
+        self.assertEqual(mcp_server.change_vin(f"#{car_id}"), "#1 ma teraz VIN UNVERIFIED-OTOMOTO-555 (nowe ID: #B1).")
+        self.assertEqual(self.vins(), {"UNVERIFIED-OTOMOTO-555": -1})
         # The right VIN, which another car already has: merged into it
         real_id = self.car(REAL)
-        self.assertIn("połączone", mcp_server.change_vin(f"#{car_id}", REAL))
+        self.assertIn("połączone", mcp_server.change_vin("#B1", REAL))
         self.assertEqual(self.vins(), {REAL: real_id})
 
 
