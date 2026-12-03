@@ -63,9 +63,19 @@ import urllib.request
 import urllib.parse
 from bs4 import BeautifulSoup
 import json
+import time
+from functools import lru_cache
 
+_NOMINATIM_GAP = 1.0      # seconds between requests: Nominatim's usage policy allows one a second
+_nominatim_last = 0.0
+
+
+@lru_cache(maxsize=2048)  # a city's region does not change: asked once per process, even in bulk
 def _enrich_location_with_nominatim(city_name):
+    global _nominatim_last
     if not city_name: return None
+    time.sleep(max(0.0, _nominatim_last + _NOMINATIM_GAP - time.monotonic()))
+    _nominatim_last = time.monotonic()
     try:
         url = f"https://nominatim.openstreetmap.org/search?city={urllib.parse.quote(city_name)}&country=Poland&format=json&addressdetails=1"
         req = urllib.request.Request(url, headers={'User-Agent': 'SportsCarDB/1.0'})

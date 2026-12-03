@@ -206,5 +206,38 @@ class TestPages(NoVinCase):
         self.assertIn("bez VIN-u", page)
 
 
+class TestStoredAds(NoVinCase):
+    def test_ads_rejected_for_the_vin_become_cars_without_a_vin(self):
+        from scripts.maintenance import novin_ads_to_cars as job
+        conn = db.get_db()
+        for sid, status, notes, active, vc in (
+                ("1", "rejected", "Missing/Invalid VIN", 1, None),
+                ("2", "rejected", "Missing/Invalid VIN", 0, None),        # gone from the site
+                ("3", "rejected", "Fałszywy VIN", 1, None),
+                ("4", "rejected", "Nowe X3 G45 (M50), nie M40i G01", 1, None),   # another model: stays out
+                ("5", "pending", None, 1, None),
+                ("6", "pending", None, 1, "found_in_schema")):            # VIN behind "Show VIN": waits
+            conn.execute("""INSERT INTO pending_listings (source, source_listing_id, make, model, year, status,
+                            review_notes, is_listing_active, vin_confidence, price_pln, scraped_at, checked_at)
+                            VALUES ('otomoto', ?, 'BMW', 'M3', 2018, ?, ?, ?, ?, 200000, '2026-11-01', '2026-11-20')""",
+                         (sid, status, notes, active, vc))
+        conn.commit()
+        ads = job.ads_to_turn(conn)
+        self.assertEqual(sorted(a["source_listing_id"] for a in ads), ["1", "2", "3", "5"])
+        self.assertEqual(sorted(a["source_listing_id"] for a in job.ads_to_turn(conn, active_only=True)), ["1", "3", "5"])
+        for ad in ads:
+            job.turn(conn, ad)
+        conn.commit()
+        conn.close()
+        cars = {r["vin"] for r in self.rows("SELECT vin FROM vehicles")}
+        self.assertEqual(cars, {f"UNVERIFIED-OTOMOTO-{sid}" for sid in "1235"})
+        sightings = {r["source_listing_id"]: r["removed_at"] for r in self.rows(
+            "SELECT source_listing_id, removed_at FROM listing_observations")}
+        self.assertEqual(sightings, {"1": None, "2": "2026-11-20", "3": None, "5": None})
+        self.assertEqual({r["source_listing_id"]: r["status"] for r in self.rows(
+            "SELECT source_listing_id, status FROM pending_listings WHERE source_listing_id IN ('4', '6')")},
+            {"4": "rejected", "6": "pending"})
+
+
 if __name__ == "__main__":
     unittest.main()
