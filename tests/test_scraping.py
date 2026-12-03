@@ -1462,6 +1462,15 @@ class TestNewModelRules(unittest.TestCase):
                      "('UNVERIFIED-OTOMOTO-2', 'Mercedes-Benz', 'Klasa G', 'W460 / W461 / W463', 211, 2987, 2004, NULL, NULL)")
         out = resolve_model_ids(conn)
         self.assertEqual((out["UNVERIFIED-OTOMOTO-1"], out["UNVERIFIED-OTOMOTO-2"]), ("g_w460", "g_w463"))
+        # A 2016 Cayman, the year of both generations, goes by its variant
+        conn.execute("INSERT INTO vehicles VALUES ('C981', 'Porsche', 'Cayman', 'Cayman 981', 275, 2706, 2016, NULL, NULL), "
+                     "('CGT4', 'Porsche', 'Cayman', '981 GT4', 385, 3800, 2016, NULL, NULL), "
+                     "('C718', 'Porsche', 'Cayman', '718 Cayman S', 350, 2497, 2016, NULL, NULL), "
+                     "('C2015', 'Porsche', 'Cayman', NULL, 275, 2706, 2015, NULL, NULL), "
+                     "('C2018', 'Porsche', 'Cayman', NULL, 300, 1988, 2018, NULL, NULL)")
+        out = resolve_model_ids(conn)
+        self.assertEqual([out[v] for v in ("C981", "CGT4", "C718", "C2015", "C2018")],
+                         ["cayman_981", "cayman_981", "cayman_718", "cayman_981", "cayman_718"])
         # Only the single rule matches: /models and CEPiK use the rule directly
         for car in cars:
             hits = [m["id"] for m in STANDARD_MODELS
