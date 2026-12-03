@@ -4,6 +4,7 @@
 import json
 from datetime import datetime
 
+from db import parse_car_id, real_vin_sql
 from validation import is_valid_first_registration_date
 
 
@@ -77,13 +78,14 @@ def cars_to_check(conn, limit, offset=0):
     """Cars with an approved ad whose data nobody has checked yet and no CEPiK report confirms, newest
     first, and how many there are. Both read through idx_vehicles_unchecked (plus a report lookup a car),
     so a page costs about `limit` rows plus the count."""
-    total = conn.execute(f"SELECT COUNT(*) FROM vehicles v WHERE v.data_checked_at IS NULL AND NOT {cepik_confirmed_sql()}").fetchone()[0]
+    total = conn.execute(f"SELECT COUNT(*) FROM vehicles v WHERE v.data_checked_at IS NULL AND {real_vin_sql('v')} "
+                         f"AND NOT {cepik_confirmed_sql()}").fetchone()[0]
     cars = conn.execute(f"""
         SELECT v.car_id, v.vin, v.make, v.model, v.variant, v.year, v.registration_plate, v.first_registration_date,
                v.origin_market, v.ai_suggested_market, v.ai_conflict, v.created_at,
                v.origin_hint_market, v.origin_hint, v.origin_checked_at
         FROM vehicles v
-        WHERE v.data_checked_at IS NULL AND v.vin NOT LIKE 'PLH%' AND v.vin NOT LIKE 'UNVERIFIED%'
+        WHERE v.data_checked_at IS NULL AND {real_vin_sql('v')}
           AND NOT {cepik_confirmed_sql()}
           AND EXISTS (SELECT 1 FROM pending_listings p WHERE p.vin = v.vin AND p.status = 'approved')
         ORDER BY v.created_at DESC
@@ -163,9 +165,10 @@ def origin_open_sql(a="v"):
 
 
 # The same as a set of VINs, through the two partial indexes (an OR would read the whole table)
-ORIGIN_OPEN_VINS = f"""SELECT vin FROM vehicles WHERE ai_conflict = 1
+ORIGIN_OPEN_VINS = f"""SELECT vin FROM vehicles WHERE ai_conflict = 1 AND {real_vin_sql()}
                        UNION SELECT ov.vin FROM vehicles ov WHERE ov.origin_hint_market IS NOT NULL
-                         AND ov.origin_checked_at IS NULL AND COALESCE(ov.origin_market, '') NOT IN {NORTH_AMERICA}"""
+                         AND ov.origin_checked_at IS NULL AND COALESCE(ov.origin_market, '') NOT IN {NORTH_AMERICA}
+                         AND {real_vin_sql('ov')}"""
 
 # What can be left to check on a car: its label and the SQL listing the VINs it applies to. Each
 # reads through an index (migration 37 for "cepik" and "damage"); "marked" reads damaged_listings.
@@ -190,6 +193,14 @@ VERIFY_ISSUES = {
                                                   WHERE md.dismissed = 0 AND mv.data_checked_at IS NULL
                                                     AND NOT EXISTS (SELECT 1 FROM condition_reports cr
                                                                     WHERE cr.vin = mp.vin AND cr.accident_free = 0)"""),
+    # The ad says the car was damaged before (and repaired): a damage history entry proposed from its
+    # words, added or dismissed in the row (decide_past_damage). Through idx_pending_past_damage.
+    "past": ("Szkoda z przeszłości w ogłoszeniu", """SELECT pp.vin FROM pending_listings pp
+                                                    JOIN vehicles pv ON pv.vin = pp.vin
+                                                    WHERE pp.past_damage IS NOT NULL AND pp.status = 'approved'
+                                                      AND pv.data_checked_at IS NULL
+                                                      AND NOT EXISTS (SELECT 1 FROM condition_reports cr
+                                                                      WHERE cr.vin = pp.vin AND cr.accident_free = 0)"""),
     # CEPiK lists a major damage ("Powstanie szkody istotnej") the damage history does not have
     "cepik_damage": ("Szkoda w CEPiK, bez wpisu", """SELECT r.vin FROM cepik_reports r JOIN vehicles rv ON rv.vin = r.vin
                                                      WHERE r.major_damage = 1 AND rv.data_checked_at IS NULL
@@ -208,24 +219,33 @@ def _verify_set(issue):
     return " UNION ".join(VERIFY_ISSUES[i][1] for i in VERIFY_OPEN) if issue == "open" else VERIFY_ISSUES[issue][1]
 
 
+# Cars without a VIN are not checked (no CEPiK lookup, no VIN to search by): left out of every issue
+_REAL = real_vin_sql("v")
+
+
 def verify_counts(conn):
     """How many cars each issue of the Weryfikacja page has, and "open" (any of VERIFY_OPEN), in one query."""
     keys = ["open", *VERIFY_ISSUES]
     row = conn.execute("SELECT " + ", ".join(
-        f"(SELECT COUNT(*) FROM vehicles c WHERE c.vin IN ({_verify_set(k)})) AS {k}" for k in keys)).fetchone()
+        f"(SELECT COUNT(*) FROM vehicles v WHERE v.vin IN ({_verify_set(k)}) AND {_REAL}) AS {k}" for k in keys)).fetchone()
     return {k: row[k] or 0 for k in keys}
 
 
 def verify_search_sql(q):
-    """The Weryfikacja search: a car ID (#123), else part of the VIN or of the plate. Returns the SQL
-    condition on alias v and its parameters."""
+    """The Weryfikacja search: a car ID (#123), else part of the VIN or of the plate; a code ("kx7q", a car
+    without a VIN) may also be part of a plate, so it finds both. Returns the SQL condition on alias v and
+    its parameters."""
     q = (q or "").strip().lstrip("#").strip().upper()
     if not q:
         return "", []
+    car_id = parse_car_id(q)
     if q.isdigit():
-        return " AND v.car_id = ?", [int(q)]
+        return " AND v.car_id = ?", [car_id]
     term = f"%{q.replace(' ', '')}%"
-    return " AND (v.vin LIKE ? OR UPPER(REPLACE(COALESCE(v.registration_plate, ''), ' ', '')) LIKE ?)", [term, term]
+    text = "v.vin LIKE ? OR UPPER(REPLACE(COALESCE(v.registration_plate, ''), ' ', '')) LIKE ?"
+    if car_id is not None:
+        return f" AND (v.car_id = ? OR {text})", [car_id, term, term]
+    return f" AND ({text})", [term, term]
 
 
 def verify_cars(conn, issue="open", q="", page=1, total=None):
@@ -241,9 +261,10 @@ def verify_cars(conn, issue="open", q="", page=1, total=None):
     cars_sql = _verify_set(issue)
     search, params = verify_search_sql(q)
     if total is None or search:
-        total = conn.execute(f"SELECT COUNT(*) FROM vehicles v WHERE v.vin IN ({cars_sql}){search}", params).fetchone()[0]
+        total = conn.execute(f"SELECT COUNT(*) FROM vehicles v WHERE v.vin IN ({cars_sql}) AND {_REAL}{search}",
+                             params).fetchone()[0]
     vins = [r[0] for r in conn.execute(f"""
-        SELECT v.vin FROM vehicles v WHERE v.vin IN ({cars_sql}){search}
+        SELECT v.vin FROM vehicles v WHERE v.vin IN ({cars_sql}) AND {_REAL}{search}
         ORDER BY v.car_id DESC LIMIT ? OFFSET ?
     """, (*params, VERIFY_PER_PAGE, (max(page, 1) - 1) * VERIFY_PER_PAGE)).fetchall()]
     if not vins:
@@ -262,7 +283,7 @@ def verify_cars(conn, issue="open", q="", page=1, total=None):
         ORDER BY v.car_id DESC
     """, vins).fetchall()]
     # Each flag's set narrowed to the page: the VIN condition reaches into the set's query (its index)
-    for key in ("cepik", "damage", "marked", "cepik_damage"):
+    for key in ("cepik", "damage", "marked", "past", "cepik_damage"):
         flagged = {r[0] for r in conn.execute(
             f"SELECT vin FROM ({VERIFY_ISSUES[key][1]}) WHERE vin IN ({on_page})", vins).fetchall()}
         for c in cars:
@@ -284,6 +305,13 @@ def verify_cars(conn, issue="open", q="", page=1, total=None):
             WHERE d.dismissed = 0 AND p.vin IN ({", ".join("?" * len(cars))})
         """, [c["vin"] for c in cars]):
             marks.setdefault(m["vin"], []).append(m["reason"])
+    if issue == "past" and cars:
+        # What the ads say, for the row: the sentence and the ad, newest ad first
+        for a in conn.execute(f"""
+            SELECT vin, past_damage, source_url FROM pending_listings
+            WHERE past_damage IS NOT NULL AND vin IN ({", ".join("?" * len(cars))}) ORDER BY id DESC
+        """, [c["vin"] for c in cars]):
+            marks.setdefault(a["vin"], []).append({"quote": a["past_damage"], "ad": a["source_url"]})
     if issue == "cepik_damage" and cars:
         # What CEPiK says of each damage, for the row: its date, the insurer and what was damaged
         for r in conn.execute(f"SELECT vin, events_json FROM cepik_reports WHERE vin IN ({', '.join('?' * len(cars))})",
@@ -293,6 +321,32 @@ def verify_cars(conn, issue="open", q="", page=1, total=None):
         c["notes"] = notes.get(c["vin"], [])
         c["marks"] = marks.get(c["vin"], [])
     return cars, total
+
+
+# Origins that name the country a damage happened in (a damage history entry's country)
+_DAMAGE_COUNTRIES = ("USA", "Kanada", "USA/Kanada", "Japonia", "Szwajcaria", "Zatoka Perska")
+
+
+def decide_past_damage(conn, vin, action):
+    """The Weryfikacja row of an ad telling of a damage behind the car. "add": a damage history entry
+    with the newest such ad's words ("… (według ogłoszenia)"), the ad as its source and the car's origin
+    as its country when it is one; "dismiss": not a damage, the proposal goes (from every ad of the car).
+    Returns the message for the row."""
+    ad = conn.execute("""SELECT p.past_damage, p.source_url, v.origin_market FROM pending_listings p
+                         JOIN vehicles v ON v.vin = p.vin
+                         WHERE p.vin = ? AND p.past_damage IS NOT NULL ORDER BY p.id DESC LIMIT 1""", (vin,)).fetchone()
+    if not ad:
+        return "Nie ma tu już propozycji."
+    if action == "add":
+        country = ad["origin_market"] if ad["origin_market"] in _DAMAGE_COUNTRIES else None
+        add_condition_report(conn, vin, accident_free=0, notes=f"„{ad['past_damage']}” (według ogłoszenia)",
+                             country=country, inspection_by=ad["source_url"], source_method="ad text")
+        return "Dodano wpis o szkodzie do historii auta."
+    if action == "dismiss":
+        conn.execute("UPDATE pending_listings SET past_damage = NULL WHERE vin = ? AND past_damage IS NOT NULL", (vin,))
+        conn.commit()
+        return "Odrzucono: to nie szkoda."
+    return "Nieznana akcja."
 
 
 def cepik_damage_events(events_json):

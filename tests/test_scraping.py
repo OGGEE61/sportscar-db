@@ -134,18 +134,14 @@ class TestBulkActionsRespectSource(ScrapingTestCase):
         self.assertEqual(self.status("o1"), "rejected")
         self.assertEqual(self.status("m1"), "rejected")
 
-    def test_reject_novin_and_clear_rejected_respect_source(self):
-        self.add("o1", "olx")
-        self.add("m1", "otomoto")
-        self.client.post("/review/bulk_reject_novin?source=otomoto")
-        self.assertEqual(self.status("o1"), "pending")
-        self.assertEqual(self.status("m1"), "rejected")
+    def test_clear_rejected_respects_source(self):
+        self.add("m1", "otomoto", status="rejected")
         self.add("o2", "olx", status="rejected")
         self.client.post("/review/clear_rejected?ajax=1&source=olx")
         self.assertIsNone(self.status("o2"))
         self.assertEqual(self.status("m1"), "rejected")
 
-    def test_pending_with_vin_lists_the_listings_reject_novin_would_keep(self):
+    def test_pending_with_vin_and_without(self):
         self.add("m1", "otomoto", vin="WBS8M9C59J5K12845")
         self.add("m2", "otomoto")
         self.add("m3", "otomoto", vin="UNVERIFIED-OTOMOTO-m3")
@@ -162,9 +158,8 @@ class TestBulkActionsRespectSource(ScrapingTestCase):
 
         self.assertEqual(listed(), {"m1", "o1"})
         self.assertEqual(listed("?source=otomoto"), {"m1"})
-        self.client.post("/review/bulk_reject_novin?source=otomoto")
-        self.assertEqual(self.status("m1"), "pending")
-        self.assertEqual({self.status("m2"), self.status("m3")}, {"rejected"})
+        self.assertEqual(listed("?source=otomoto&without=1"), {"m2", "m3"})
+        self.assertEqual(listed("?without=1"), {"m2", "m3"})
 
     def test_review_page_has_approve_all_with_vin_button(self):
         self.add("m1", "otomoto", vin="WBS8M9C59J5K12845")
@@ -2007,14 +2002,11 @@ class TestRevealEndpoints(ScrapingTestCase):
         self.assertEqual(rows["waiting"]["vin_confidence"], "not_shown")   # not "none": not re-read
         self.assertEqual(rows["hasvin2"]["vin_confidence"], "found_in_schema")
         self.assertFalse(review.vin_awaits_reveal(rows["waiting"]))
-        # It left the reveal queue, and "reject without VIN" now takes it
+        # It left the reveal queue, and "approve all without VIN" now takes it
         q = self.client.post("/api/reveal_queue", headers=TOKEN, json={"plates_since": "2026-11-05"}).get_json()
         self.assertNotIn("waiting", [it["source_listing_id"] for it in q["vins"]])
-        self.client.post("/review/bulk_reject_novin")
-        conn = db.get_db()
-        status = {r["source_listing_id"]: r["status"] for r in conn.execute("SELECT * FROM pending_listings")}
-        conn.close()
-        self.assertEqual(status, {"waiting": "rejected", "hasvin2": "pending"})
+        ids = self.client.get("/review/pending_with_vin?without=1").get_json()["ids"]
+        self.assertEqual(ids, [waiting])
 
     def test_queue_screen_tells_waiting_listings_from_those_without_a_vin(self):
         waiting = self.add("waiting")
@@ -2290,8 +2282,8 @@ class TestOutsideSearch(unittest.TestCase):
                 self.assertIsNone(base_scraper._outside_search(cfg, cfg.defaults), cfg)
 
 
-class TestBulkRejectKeepsVinsAwaitingReveal(ScrapingTestCase):
-    def test_only_listings_without_any_vin_are_rejected(self):
+class TestApproveWithoutVinKeepsVinsAwaitingReveal(ScrapingTestCase):
+    def test_only_listings_without_any_vin_are_listed(self):
         conn = db.get_db()
         for sid, source, vin, vc in (("behind", "otomoto", None, "found_in_schema"),
                                      ("none", "otomoto", None, "none"),
@@ -2300,11 +2292,11 @@ class TestBulkRejectKeepsVinsAwaitingReveal(ScrapingTestCase):
             conn.execute("INSERT INTO pending_listings (source, source_listing_id, make, model, vin, vin_confidence)"
                          " VALUES (?, ?, 'BMW', 'M3', ?, ?)", (sid and source, sid, vin, vc))
         conn.commit()
-        self.client.post("/review/bulk_reject_novin")
-        status = {r["source_listing_id"]: r["status"] for r in
-                  conn.execute("SELECT source_listing_id, status FROM pending_listings").fetchall()}
+        ids = self.client.get("/review/pending_with_vin?without=1").get_json()["ids"]
+        listed = {r["source_listing_id"] for r in conn.execute(
+            f"SELECT source_listing_id FROM pending_listings WHERE id IN ({','.join('?' * len(ids))})", ids)}
         conn.close()
-        self.assertEqual(status, {"behind": "pending", "none": "rejected", "olx": "rejected", "has": "pending"})
+        self.assertEqual(listed, {"none", "olx"})
 
     def seed(self):
         conn = db.get_db()

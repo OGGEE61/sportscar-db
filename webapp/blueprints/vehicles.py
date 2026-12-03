@@ -3,7 +3,7 @@ import time
 from datetime import datetime
 from urllib.parse import urlencode
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
-from db import get_db, resolve_placeholder
+from db import get_db, parse_car_id, resolve_placeholder
 from webapp import invalidate_notifications
 from webapp.helpers import (CC_MAX, CC_MIN, CC_STEP, FUELS, NOW, WRONG_MODEL, WRONG_MODEL_NOTE, car_flags_sql, damaged_ad_sql,
                             engine_filter, safe_float, safe_int, script_json)
@@ -132,8 +132,8 @@ def _vehicles_page(favorites_only: bool):
     if favorites_only:
         wheres.append("v.vin IN (SELECT vin FROM favorites)")
     if car_id:
-        # Not a number: no car has that ID, so the list is empty rather than unfiltered
-        wheres.append("v.car_id = ?"); params.append(int(car_id) if car_id.isdigit() else -1)
+        # Not an ID (123, B12): no car has it, so the list is empty rather than unfiltered
+        wheres.append("v.car_id = ?"); params.append(parse_car_id(car_id))
     if q:
         # The plate as stored or typed with spaces ("WE 1KM05"): compared without them
         wheres.append("(v.make LIKE ? OR v.model LIKE ? OR v.vin LIKE ? OR v.variant LIKE ? "
@@ -141,7 +141,9 @@ def _vehicles_page(favorites_only: bool):
         params += [f"%{q}%"] * 4 + [f"%{q.replace(' ', '').upper()}%"]
     if make:
         wheres.append("v.make = ?"); params.append(make)
-    if status:
+    if status == "real":    # every car with a VIN (verified or not), the cars without one left out
+        wheres.append("v.vin_status != 'placeholder'")
+    elif status:
         wheres.append("v.vin_status = ?"); params.append(status)
     if source:
         wheres.append("v.vin IN (SELECT vin FROM listing_observations WHERE source = ?)"); params.append(source)

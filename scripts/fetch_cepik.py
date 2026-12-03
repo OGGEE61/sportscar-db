@@ -454,6 +454,7 @@ def cars_to_check(conn, limit: int, retry_failed: bool = False):
         WHERE v.vin IS NOT NULL
           AND v.vin != ''
           AND v.vin NOT LIKE 'PLH%'
+          AND v.vin NOT LIKE 'UNVERIFIED%'
           AND v.registration_plate IS NOT NULL
           AND v.registration_plate != ''
           AND COALESCE(v.first_registration_date, p.first_registration_date) IS NOT NULL

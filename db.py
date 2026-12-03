@@ -28,8 +28,84 @@ except ImportError:
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "sportscar_market.db")
 
-# A car whose VIN is real, not a placeholder standing in for one (PLH…, UNVERIFIED…)
-REAL_VIN_SQL = "vin NOT LIKE 'PLH%' AND vin NOT LIKE 'UNVERIFIED%'"
+def real_vin_sql(alias=""):
+    """SQL condition: the car's VIN is real, not a placeholder standing in for one (PLH…, UNVERIFIED…).
+    A car without a VIN cannot be checked in CEPiK or by its VIN, so the checking queues skip it."""
+    col = f"{alias}.vin" if alias else "vin"
+    return f"({col} NOT LIKE 'PLH%' AND {col} NOT LIKE 'UNVERIFIED%')"
+
+
+def is_placeholder_vin(vin) -> bool:
+    """The Python twin of real_vin_sql(): True for a placeholder standing in for a VIN."""
+    return (vin or "").startswith(("PLH", "UNVERIFIED"))
+
+
+# A car without a VIN has an ID that never looks like the number of a car with one (#123): a code of
+# letters and a digit, letter-letter-digit-letter ("kx7q"; one letter more each time a length runs
+# out, past 97 336 cars). Stored as the next number of its own series, negative in vehicles.car_id
+# (-1, -2, ...); the code is that number shuffled (an affine map, so it can be read back and two cars
+# never share one), so codes in a row look unrelated. No i, l, o, 0 or 1: nothing to misread.
+_CODE_LETTERS, _CODE_DIGITS = "abcdefghjkmnpqrstuvwxyz", "23456789"
+# The step is odd and not a multiple of 23, so coprime to every length's count (2^3 * 23^k), and about
+# 0.618 of the 4-character count, so codes in a row scatter
+_CODE_STEP, _CODE_SHIFT = 60161, 31337
+
+
+def _code_shape(extra):
+    return [_CODE_LETTERS, _CODE_LETTERS, _CODE_DIGITS, _CODE_LETTERS] + [_CODE_LETTERS] * extra
+
+
+def _code_count(shape):
+    count = 1
+    for chars in shape:
+        count *= len(chars)
+    return count
+
+
+def _no_vin_code(n):
+    index, extra = n - 1, 0
+    while index >= _code_count(_code_shape(extra)):
+        index -= _code_count(_code_shape(extra))
+        extra += 1
+    shape = _code_shape(extra)
+    value = (index * _CODE_STEP + _CODE_SHIFT) % _code_count(shape)
+    code = ""
+    for chars in reversed(shape):
+        value, digit = divmod(value, len(chars))
+        code = chars[digit] + code
+    return code
+
+
+def _no_vin_number(code):
+    """The series number of a code, or None when the text is not one."""
+    offset = 0
+    for extra in range(len(code) - 4):
+        offset += _code_count(_code_shape(extra))
+    shape = _code_shape(len(code) - 4) if len(code) >= 4 else None
+    if not shape or any(ch not in chars for ch, chars in zip(code, shape)):
+        return None
+    value = 0
+    for ch, chars in zip(code, shape):
+        value = value * len(chars) + chars.index(ch)
+    count = _code_count(shape)
+    return offset + ((value - _CODE_SHIFT) * pow(_CODE_STEP, -1, count)) % count + 1
+
+
+def car_label(car_id) -> str:
+    """The car's ID as shown and searched for: "123", or a code like "kx7q" for a car without a VIN."""
+    if car_id is None:
+        return ""
+    return _no_vin_code(-car_id) if car_id < 0 else str(car_id)
+
+
+def parse_car_id(text):
+    """The stored car_id of an ID as typed ("123", "#123", "kx7q", "#KX7Q"), or None when it is not one
+    ("b123" is neither: never car 123)."""
+    key = (text or "").strip().lstrip("#").strip().lower()
+    if key.isdigit():
+        return int(key)
+    n = _no_vin_number(key)
+    return -n if n else None
 
 # Shared keep-alive session: avoids a new TLS handshake for every D1 query
 _D1_SESSION = _http.Session()
@@ -888,28 +964,54 @@ def init_db():
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(30,'data_checked')")
 
     # ── Migration 31: the car's ID ───────────────────────────────────────────
-    # A short number to find a car by (the VIN base's search, the review MCP server). Only cars
-    # with a real VIN get one: a placeholder (PLH…, UNVERIFIED…) gets it once resolved. The trigger
-    # numbers every new car whichever path inserts it; resolve_placeholder() carries the number over
-    # to the corrected VIN. The UPDATE numbers the cars that have none, oldest first; it runs on
-    # every init_db, so a car left without an ID is caught there too.
+    # A short ID to find a car by (the VIN base's search, the review MCP server). Every car gets one:
+    # a car with a VIN 1, 2, ...; a car without one (placeholder, UNVERIFIED…) a series of its own,
+    # stored -1, -2, ... and shown as a code like "kx7q" (car_label), so the two never look alike. The trigger
+    # numbers every new car whichever path inserts it; resolve_placeholder() carries the ID over to a
+    # corrected VIN of the same kind (a car that gains or loses a real VIN gets a new ID of the other
+    # series; merged into a car that already has the VIN, it keeps that car's ID). The UPDATEs number
+    # the cars that have none, oldest first; they run on every init_db, so a car left without an ID is
+    # caught there too. An ID is never given twice, not even one whose car is gone (merged, given a
+    # VIN): car_id_series keeps the last one given in each series.
     if "car_id" not in {r[1] for r in db.execute("PRAGMA table_info(vehicles)").fetchall()}:
         db.execute("ALTER TABLE vehicles ADD COLUMN car_id INTEGER")
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_vehicles_car_id ON vehicles(car_id)")
-    db.execute(f"""
-        UPDATE vehicles SET car_id = n.car_id
-        FROM (SELECT vin, (SELECT COALESCE(MAX(car_id), 0) FROM vehicles)
-                          + ROW_NUMBER() OVER (ORDER BY created_at, vin) AS car_id
-              FROM vehicles WHERE car_id IS NULL AND {REAL_VIN_SQL}) AS n
-        WHERE vehicles.vin = n.vin
-    """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS car_id_series (
+            series TEXT PRIMARY KEY,           -- 'vin' (1, 2, ...) or 'no_vin' (-1, -2, ...: codes)
+            last   INTEGER NOT NULL DEFAULT 0  -- the last number given
+        )""")
+    db.execute("INSERT OR IGNORE INTO car_id_series(series) VALUES ('vin'), ('no_vin')")
+    placeholder = "(vin LIKE 'PLH%' OR vin LIKE 'UNVERIFIED%')"
+    series = (("vin", f"NOT {placeholder}", 1, "car_id > 0"), ("no_vin", placeholder, -1, "car_id < 0"))
+
+    def catch_up():  # never behind an ID a car has
+        for name, _kind, sign, given in series:
+            db.execute(f"""UPDATE car_id_series SET last = MAX(last, (SELECT COALESCE(MAX({sign} * car_id), 0)
+                           FROM vehicles WHERE {given})) WHERE series = ?""", (name,))
+    catch_up()
+    for name, kind, sign, _given in series:
+        db.execute(f"""
+            UPDATE vehicles SET car_id = new.car_id
+            FROM (SELECT vin, {sign} * ((SELECT last FROM car_id_series WHERE series = '{name}') + n) AS car_id
+                  FROM (SELECT vin, ROW_NUMBER() OVER (ORDER BY created_at, vin) AS n
+                        FROM vehicles WHERE car_id IS NULL AND {kind})) AS new
+            WHERE vehicles.vin = new.vin
+        """)
+    catch_up()
     db.execute("DROP TRIGGER IF EXISTS trg_vehicles_car_id")
     db.execute("""
         CREATE TRIGGER trg_vehicles_car_id
         AFTER INSERT ON vehicles
-        WHEN NEW.car_id IS NULL AND NEW.vin NOT LIKE 'PLH%' AND NEW.vin NOT LIKE 'UNVERIFIED%'
+        WHEN NEW.car_id IS NULL
         BEGIN
-            UPDATE vehicles SET car_id = (SELECT COALESCE(MAX(car_id), 0) + 1 FROM vehicles) WHERE vin = NEW.vin;
+            UPDATE car_id_series SET last = last + 1
+            WHERE series = CASE WHEN NEW.vin LIKE 'PLH%' OR NEW.vin LIKE 'UNVERIFIED%' THEN 'no_vin' ELSE 'vin' END;
+            UPDATE vehicles SET car_id = CASE
+                WHEN NEW.vin LIKE 'PLH%' OR NEW.vin LIKE 'UNVERIFIED%'
+                THEN -(SELECT last FROM car_id_series WHERE series = 'no_vin')
+                ELSE (SELECT last FROM car_id_series WHERE series = 'vin') END
+            WHERE vin = NEW.vin;
         END""")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(31,'car_id')")
 
@@ -980,6 +1082,34 @@ def init_db():
     db.execute("CREATE INDEX IF NOT EXISTS idx_vehicles_unchecked_origin ON vehicles(origin_market) WHERE data_checked_at IS NULL")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(37,'verify_indexes')")
 
+    # ── Migration 38: damage the ad says is behind the car ───────────────────
+    # The ad's own words (validation.past_damage_in_text: "sprowadzony z USA po niewielkiej szkodzie"),
+    # proposed on the Weryfikacja page as a damage history entry, added or dismissed with one click
+    # (verification.decide_past_damage). Set on arrival (api_ingest_pending); once here for the ads
+    # stored already. The partial index serves the tab without reading the other ads.
+    if "past_damage" not in {r[1] for r in db.execute("PRAGMA table_info(pending_listings)").fetchall()}:
+        db.execute("ALTER TABLE pending_listings ADD COLUMN past_damage TEXT")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_pending_past_damage ON pending_listings(vin) WHERE past_damage IS NOT NULL")
+    if not db.execute("SELECT 1 FROM schema_migrations WHERE version = 38").fetchone():
+        from validation import past_damage_in_text
+        for r in db.execute("SELECT id, raw_title, raw_description FROM pending_listings "
+                            "WHERE status IN ('approved', 'pending')").fetchall():
+            if quote := past_damage_in_text(r["raw_title"], r["raw_description"]):
+                db.execute("UPDATE pending_listings SET past_damage = ? WHERE id = ?", (quote[:300], r["id"]))
+        db.execute("INSERT INTO schema_migrations(version,name) VALUES(38,'past_damage')")
+
+    # ── Migration 39: cars the user said are not one ─────────────────────────
+    # webapp.services.duplicates proposes cars that look like one car under two IDs; a pair the user
+    # rejects is kept here (VINs in sorted order) so it is not proposed again.
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS not_same_cars (
+            vin_a      TEXT NOT NULL,
+            vin_b      TEXT NOT NULL,
+            decided_at TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (vin_a, vin_b)
+        )""")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(39,'not_same_cars')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()
@@ -999,12 +1129,14 @@ def make_placeholder_vin(source: str, source_listing_id: str) -> str:
 def resolve_placeholder(old_vin: str, new_vin: str,
                          reason: str = "placeholder resolved",
                          corrected_by: str = "manual",
-                         source_method: str = "manual"):
+                         source_method: str = "manual",
+                         conn=None):
     """
-    Re-key all data from a placeholder VIN to a real/corrected VIN.
-    FK cascade handles child tables; the correction is fully logged.
+    Re-key all data from a placeholder VIN to a real/corrected VIN (or merge it into the car that
+    already has that VIN). FK cascade handles child tables; the correction is fully logged.
+    conn: a connection to work in (committed here, left open); without one, its own is opened.
     """
-    db = get_db()
+    db = conn or get_db()
     try:
         row = db.execute("SELECT * FROM vehicles WHERE vin=?", (old_vin,)).fetchone()
         if not row:
@@ -1045,9 +1177,9 @@ def resolve_placeholder(old_vin: str, new_vin: str,
         """, (new_vin, old_vin, new_vin))
         db.execute("DELETE FROM cepik_reports WHERE vin=?", (old_vin,))
         db.execute("DELETE FROM vehicles WHERE vin=?", (old_vin,))
-        # A corrected VIN keeps the car's ID (a resolved placeholder had none, and keeps the one the
-        # trigger gave it); a car that already existed under the new VIN keeps its own
-        if not new_existed and row["car_id"] is not None:
+        # A corrected VIN keeps the car's ID; a car that gains or loses a real VIN keeps the ID of the
+        # other series the trigger gave it; a car that already existed under the new VIN keeps its own
+        if not new_existed and row["car_id"] is not None and is_placeholder_vin(old_vin) == is_placeholder_vin(new_vin):
             db.execute("UPDATE vehicles SET car_id=? WHERE vin=?", (row["car_id"], new_vin))
         db.execute("""
             INSERT INTO vin_correction_log(old_vin,new_vin,reason,corrected_by,source_method)
@@ -1055,7 +1187,8 @@ def resolve_placeholder(old_vin: str, new_vin: str,
         """, (old_vin, new_vin, reason, corrected_by, source_method))
         db.commit()
     finally:
-        db.close()
+        if conn is None:
+            db.close()
 
 
 if __name__ == "__main__":

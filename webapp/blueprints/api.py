@@ -4,9 +4,9 @@ import os
 import re
 
 from flask import Blueprint, jsonify, request
-from db import get_db, make_placeholder_vin
+from db import get_db, make_placeholder_vin, resolve_placeholder
 from webapp.model_catalog import get_model
-from validation import damage_in_text, is_import_offer, yes_no
+from validation import damage_in_text, is_import_offer, past_damage_in_text, vin_fits_make, yes_no
 from webapp.helpers import IS_PRODUCTION, NOW, WRONG_MODEL_NOTE, is_plausible_vin, is_valid_registration_plate, safe_float, safe_int
 
 from webapp.helpers import is_valid_first_registration_date, overseas_damaged_listing_sql
@@ -555,8 +555,8 @@ def api_ingest_pending():
                seller_type, seller_name,
                vin, vin_confidence,
                registration_plate, first_registration_date, origin_market,
-               is_listing_active, import_offer, registered_in_pl, first_owner)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+               is_listing_active, import_offer, registered_in_pl, first_owner, past_damage)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """, (
             source, sid, p.get("source_url"),
             p.get("raw_title"), p.get("raw_description"),
@@ -574,6 +574,7 @@ def api_ingest_pending():
             reg_plate, p.get("first_registration_date"), p.get("origin_market"),
             1, int(is_import_offer(p.get("raw_title"), p.get("raw_description"))),
             yes_no(p.get("registered_in_pl")), yes_no(p.get("first_owner")),
+            (past_damage_in_text(p.get("raw_title"), p.get("raw_description")) or "")[:300] or None,
         ))
         conn.commit()
 
@@ -600,6 +601,13 @@ def api_ingest_pending():
                 # A scraper sends what its search shows: the listing is up right now
                 conn.execute("UPDATE pending_listings SET is_listing_active = 1, checked_at = datetime('now') "
                              "WHERE id = ?", (existing["id"],))
+                # A car without a VIN whose ad now shows one moves to it, with its sightings and history
+                # (into the car that already has the VIN, if any). Safe: the same ad, so the same car.
+                if ((existing["vin"] or "").startswith("UNVERIFIED") and is_plausible_vin(vin)
+                        and vin_fits_make(vin, existing["make"])):
+                    resolve_placeholder(existing["vin"], vin, reason="VIN pojawił się w ogłoszeniu",
+                                        corrected_by="scraper", source_method=f"scraper-{source}", conn=conn)
+                    existing = conn.execute("SELECT * FROM pending_listings WHERE id = ?", (existing["id"],)).fetchone()
             
             if existing:
                 # Update missing fields in pending_listings
@@ -708,7 +716,7 @@ def api_ingest_pending():
         # ── Known VIN: already verified by a human → add observation directly ──
         # New VINs always go to the review queue regardless of VIN confidence.
         # Once a human has approved a car once, subsequent sightings are silent.
-        if vin and is_plausible_vin(vin):
+        if vin and is_plausible_vin(vin) and vin_fits_make(vin, p.get("make")):
             known = conn.execute(
                 "SELECT vin, photo FROM vehicles WHERE vin=?", (vin,)
             ).fetchone()

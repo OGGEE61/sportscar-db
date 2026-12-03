@@ -14,7 +14,7 @@
 <!-- Filters -->
 <form class="row g-2 mb-4" method="get">
   <div class="col-4 col-md-1">
-    <input name="id" class="form-control" inputmode="numeric" placeholder="ID auta" value="{{ car_id }}"
+    <input name="id" class="form-control" placeholder="ID auta (np. 123, kx7q)" value="{{ car_id }}"
            title="ID auta w bazie: numer #… przed VIN-em">
   </div>
   <div class="col-8 col-md-2">
@@ -41,7 +41,8 @@
       <option value="">Wszystkie statusy VIN</option>
       <option value="verified"    {% if status=='verified'    %}selected{% endif %}>Zweryfikowany</option>
       <option value="unverified"  {% if status=='unverified'  %}selected{% endif %}>Niezweryfikowany</option>
-      <option value="placeholder" {% if status=='placeholder' %}selected{% endif %}>Tymczasowy</option>
+      <option value="placeholder" {% if status=='placeholder' %}selected{% endif %}>Bez VIN-u</option>
+      <option value="real"        {% if status=='real'        %}selected{% endif %}>Z VIN-em</option>
     </select>
   </div>
   <div class="col-md-1">

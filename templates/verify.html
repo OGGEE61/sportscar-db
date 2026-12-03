@@ -56,7 +56,7 @@
     <div class="d-flex flex-wrap justify-content-between gap-2">
       <div class="min-w-0">
         <a href="/vehicle/{{ c.vin }}" class="verify-title text-decoration-none">
-          {% if c.car_id %}<span class="car-id">#{{ c.car_id }}</span> {% endif %}{{ c.make }} {{ c.model }}{% if c.variant %} <span class="text-muted fw-normal">{{ c.variant }}</span>{% endif %}
+          {% if c.car_id %}<span class="car-id">#{{ c.car_id|car_label }}</span> {% endif %}{{ c.make }} {{ c.model }}{% if c.variant %} <span class="text-muted fw-normal">{{ c.variant }}</span>{% endif %}
         </a>
         {% if c.year %}<span class="text-muted small">{{ c.year }}</span>{% endif %}
         {% if c.ad_url %}<a href="{{ c.ad_url }}" target="_blank" rel="noopener" class="small ms-1">ogłoszenie <i class="bi bi-box-arrow-up-right"></i></a>{% endif %}
@@ -69,6 +69,7 @@
         {% if c.notes %}<span class="badge issue-badge bg-secondary-subtle text-secondary-emphasis border">{{ c.notes|length }} {{ 'notatka' if c.notes|length == 1 else 'notatki' if c.notes|length < 5 else 'notatek' }}</span>{% endif %}
         {% if c.has_damage %}<span class="badge issue-badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="bi bi-airplane"></i> Bez wpisu o szkodzie</span>{% endif %}
         {% if c.has_marked and not c.has_damage %}<span class="badge issue-badge bg-danger-subtle text-danger-emphasis border border-danger-subtle"><i class="bi bi-exclamation-octagon"></i> Szkoda bez wpisu</span>{% endif %}
+        {% if c.has_past and not c.has_damage and not c.has_marked %}<span class="badge issue-badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="bi bi-clock-history"></i> Szkoda z przeszłości</span>{% endif %}
         {% if c.has_cepik_damage %}<span class="badge issue-badge bg-danger-subtle text-danger-emphasis border border-danger-subtle"><i class="bi bi-shield-exclamation"></i> Szkoda w CEPiK</span>{% endif %}
         <a href="/vehicle/{{ c.vin }}" class="btn btn-sm btn-outline-primary py-0 ms-1">Strona auta <i class="bi bi-arrow-right"></i></a>
       </div>
@@ -79,7 +80,7 @@
       {% if c.card_crop %}<img src="{{ c.card_crop }}" alt="Wycinek tablicy" class="verify-crop" loading="lazy">{% endif %}
       <span>Odczyt ze zdjęcia: <span class="font-monospace">{{ c.card_reading or '—' }}</span></span>
       <span class="text-muted">zatwierdź, sprawdź w CEPiK albo „Brak tablicy” na stronie auta</span>
-      <a href="/plates?q={{ c.car_id }}" class="ms-auto">w Tablicach</a>
+      <a href="/plates?q={{ c.car_id|car_label }}" class="ms-auto">w Tablicach</a>
     </div>
     {% endif %}
 
@@ -111,6 +112,20 @@
       <div>{% if reason.startswith('text: ') %}Z treści ogłoszenia: <em>„…{{ reason[6:] }}…”</em>{% else %}Ogłoszenie oznaczone na portalu jako uszkodzone{% endif %}</div>
       {% endfor %}
       <div class="mt-1"><a href="/vehicle/{{ c.vin }}#history">dodaj wpis</a> albo zdejmij oznaczenie na stronie auta, gdy to pomyłka</div>
+    </div>
+    {% endif %}
+
+    {% if issue == 'past' and c.marks %}
+    <div class="verify-detail small past-damage">
+      {% for m in c.marks %}
+      <div>Ogłoszenie: <em>„…{{ m.quote }}…”</em>{% if m.ad %} · <a href="{{ m.ad }}" target="_blank" rel="noopener">ogłoszenie</a>{% endif %}</div>
+      {% endfor %}
+      <form class="d-flex flex-wrap gap-2 mt-1" hx-post="/verify/past_damage/{{ c.vin }}" hx-target="closest .past-damage" hx-swap="outerHTML">
+        <button name="action" value="add" class="btn btn-sm btn-warning py-0"
+                title="Wpis do historii szkód: te słowa (według ogłoszenia), ogłoszenie jako źródło, kraj z rynku pochodzenia">
+          <i class="bi bi-plus-lg"></i> Dodaj wpis o szkodzie</button>
+        <button name="action" value="dismiss" class="btn btn-sm btn-outline-secondary py-0">To nie szkoda</button>
+      </form>
     </div>
     {% endif %}
 
