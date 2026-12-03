@@ -3,10 +3,10 @@ import json
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from markupsafe import escape
 from db import get_db
-from webapp.helpers import damage_reason_sql, is_plausible_vin
+from webapp.helpers import damage_reason_sql
 from webapp.services import verification
-from webapp.services.listings import _approve_listing
-from validation import MARKETS, ORIGIN_UNKNOWN, vin_fits_make
+from webapp.services.listings import AWAITS_REVEAL_SQL, _approve_listing, drop_cars_without_vin, has_real_vin
+from validation import MARKETS, ORIGIN_UNKNOWN
 
 bp = Blueprint("review", __name__)
 
@@ -292,36 +292,17 @@ def review_bulk_approve():
 @bp.route("/review/pending_with_vin")
 def review_pending_with_vin():
     """Ids of pending listings with a real VIN (plausible, of the ad's make), for "Approve all with
-    VIN"; with ?without=1 the others, for "Approve all without VIN": they become cars without a VIN
-    (_approve_listing), except an Otomoto VIN still behind "Show VIN", which the reveal job fills in.
-    The page approves them one by one through review_approve, as "Approve selected" does, so no
-    request runs long. Same source filter as the page.
+    VIN". (An ad without one does not wait here: it is a car without a VIN at once.) The page
+    approves them one by one through review_approve, as "Approve selected" does, so no request runs
+    long. Same source filter as the page.
     """
     src_sql, src_params = _source_scope()
-    without = request.args.get("without") == "1"
     conn = get_db()
     pending = conn.execute(
-        f"SELECT id, vin, make, source, vin_confidence FROM pending_listings WHERE status='pending'{src_sql} "
+        f"SELECT id, vin, make FROM pending_listings WHERE status='pending'{src_sql} "
         "ORDER BY scraped_at DESC", src_params).fetchall()
     conn.close()
-    has_vin = lambda p: is_plausible_vin(p["vin"]) and vin_fits_make(p["vin"], p["make"])
-    return {"ids": [p["id"] for p in pending
-                    if (not has_vin(p) and not vin_awaits_reveal(p) if without else has_vin(p))]}
-
-
-def vin_awaits_reveal(listing) -> bool:
-    """True for an otomoto ad whose VIN sits behind "Show VIN" and was not revealed yet.
-
-    Such a listing has a VIN; the reveal job fills it in (scripts/maintenance/reveal_pending_vins.py).
-    Rejecting it would lose the car for good: the scrapers never look at a rejected listing again.
-    """
-    return (listing["source"] == "otomoto" and listing["vin_confidence"] == "found_in_schema"
-            and not (listing["vin"] or "").strip())
-
-
-# SQL twin of vin_awaits_reveal(): an Otomoto listing whose VIN is behind "Show VIN" and not revealed yet
-AWAITS_REVEAL_SQL = ("source = 'otomoto' AND vin_confidence = 'found_in_schema' "
-                     "AND COALESCE(TRIM(vin), '') = ''")
+    return {"ids": [p["id"] for p in pending if has_real_vin(p["vin"], p["make"])]}
 
 
 def _flash_skipped(skipped):
@@ -339,6 +320,7 @@ def review_bulk_reject():
         marks = ",".join("?" * len(ids))
         skipped = conn.execute(f"SELECT COUNT(*) FROM pending_listings WHERE id IN ({marks}) AND {AWAITS_REVEAL_SQL}",
                                ids).fetchone()[0]
+        drop_cars_without_vin(conn, ids)
         conn.execute(
             f"UPDATE pending_listings SET status='rejected', reviewed_at=datetime('now') "
             f"WHERE id IN ({marks}) AND NOT ({AWAITS_REVEAL_SQL})",
@@ -356,6 +338,7 @@ def review_bulk_reject():
 def review_reject(pid):
     reason = request.form.get("reason", "")
     conn = get_db()
+    drop_cars_without_vin(conn, [pid])
     conn.execute("""
         UPDATE pending_listings
         SET status='rejected', reviewed_at=datetime('now'), review_notes=?
