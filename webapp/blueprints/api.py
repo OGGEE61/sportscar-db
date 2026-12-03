@@ -12,6 +12,7 @@ from webapp.helpers import IS_PRODUCTION, NOW, WRONG_MODEL_NOTE, is_plausible_vi
 from webapp.helpers import is_valid_first_registration_date, overseas_damaged_listing_sql
 from webapp.regions import CITY_TO_REGION
 from webapp.services.photos import save_photo
+from webapp.services.listings import _approve_listing, becomes_car_without_vin
 from webapp.services.plates import normalize_plate
 
 bp = Blueprint("api", __name__)
@@ -337,13 +338,18 @@ def api_reveal_result():
                      (vin, listing_id))
         stored["vin"] = True
     # Otomoto answered that this ad has no VIN to show (none, or one the seller masked): the
-    # listing no longer waits for a reveal, so the job stops asking and the review queue's
-    # "reject without VIN" takes it like any other listing without a VIN. 'not_shown', not 'none'
-    # (no VIN flag in the page): scripts/maintenance/recheck_hidden_vins.py re-reads only the latter.
+    # listing no longer waits for a reveal, so the job stops asking, and it becomes a car without a
+    # VIN like any other ad without one. 'not_shown', not 'none' (no VIN flag in the page):
+    # scripts/maintenance/recheck_hidden_vins.py re-reads only the latter.
     if p.get("no_vin") and not vin:
         cur = conn.execute("UPDATE pending_listings SET vin_confidence = 'not_shown' WHERE id = ? AND status = 'pending' "
                            "AND vin_confidence = 'found_in_schema' AND COALESCE(TRIM(vin), '') = ''", (listing_id,))
         stored["no_vin"] = cur.rowcount > 0
+        if stored["no_vin"]:
+            listing = conn.execute("SELECT * FROM pending_listings WHERE id = ?", (listing_id,)).fetchone()
+            if becomes_car_without_vin(listing):
+                _approve_listing(conn, listing, fetch_ad=False)
+                row = conn.execute("SELECT * FROM pending_listings WHERE id = ?", (listing_id,)).fetchone()
     car_vin = row["vin"] or (vin if stored["vin"] else "")
     if plate and car_vin and conn.execute(
             "SELECT 1 FROM plate_review_queue WHERE vin=? AND status='rejected' AND reviewed_plate=? LIMIT 1",
@@ -751,6 +757,16 @@ def api_ingest_pending():
                 conn.commit()
                 conn.close()
                 return jsonify({"status": "ok", "id": lid, "tag": "known_vin"})
+
+        # ── No real VIN: a car without a VIN at once, as nobody can add the VIN on /review either;
+        # the scraper has just sent the ad, so it is not fetched again. "Odrzuć" on /review takes the
+        # car away again (drop_cars_without_vin). An Otomoto VIN behind "Show VIN" waits for the reveal.
+        listing = conn.execute("SELECT * FROM pending_listings WHERE id=?", (lid,)).fetchone()
+        if becomes_car_without_vin(listing):
+            _approve_listing(conn, listing, fetch_ad=False)
+            conn.commit()
+            conn.close()
+            return jsonify({"status": "ok", "id": lid, "tag": "new"})
 
         conn.close()
         return jsonify({"status": "ok", "id": lid, "tag": "pending"})

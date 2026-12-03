@@ -158,8 +158,6 @@ class TestBulkActionsRespectSource(ScrapingTestCase):
 
         self.assertEqual(listed(), {"m1", "o1"})
         self.assertEqual(listed("?source=otomoto"), {"m1"})
-        self.assertEqual(listed("?source=otomoto&without=1"), {"m2", "m3"})
-        self.assertEqual(listed("?without=1"), {"m2", "m3"})
 
     def test_review_page_has_approve_all_with_vin_button(self):
         self.add("m1", "otomoto", vin="WBS8M9C59J5K12845")
@@ -634,10 +632,12 @@ class TestOlxRunner(unittest.TestCase):
 
 
 class TestSourceDisplay(ScrapingTestCase):
+    VINS = {"o1": "WBS8M9C59J5K12845", "x1": "WBS8M9C59J5K54871"}   # a new VIN waits for review
+
     def ingest(self, sid, source, found_by):
         self.client.post("/api/ingest_pending", headers=TOKEN, json={
             "source": source, "source_listing_id": sid, "raw_title": f"BMW M4 {sid}",
-            "make": "BMW", "model": "M4", "variant": "F82", "found_by": found_by})
+            "make": "BMW", "model": "M4", "variant": "F82", "found_by": found_by, "vin": self.VINS[sid]})
 
     def test_ingest_stores_found_by_and_review_filters_by_source(self):
         self.ingest("o1", "otomoto", "olx")   # cross-posted otomoto ad seen by the OLX scraper
@@ -1990,7 +1990,7 @@ class TestRevealEndpoints(ScrapingTestCase):
         self.assertIsNone(self.row(bad)["vin"])
 
     def test_an_ad_without_a_vin_stops_waiting_for_a_reveal(self):
-        import webapp.blueprints.review as review
+        from webapp.services.listings import vin_awaits_reveal
         waiting, has_vin = self.add("waiting"), self.add("hasvin2", vin="WBA5U91010FK21968")
         res = self.client.post("/api/reveal_result", headers=TOKEN, json={"id": waiting, "no_vin": True})
         self.assertEqual(res.get_json(), {"vin": False, "plate": False, "no_vin": True})
@@ -2001,12 +2001,11 @@ class TestRevealEndpoints(ScrapingTestCase):
         conn.close()
         self.assertEqual(rows["waiting"]["vin_confidence"], "not_shown")   # not "none": not re-read
         self.assertEqual(rows["hasvin2"]["vin_confidence"], "found_in_schema")
-        self.assertFalse(review.vin_awaits_reveal(rows["waiting"]))
-        # It left the reveal queue, and "approve all without VIN" now takes it
+        self.assertFalse(vin_awaits_reveal(rows["waiting"]))
+        # It left the reveal queue and is a car without a VIN at once
         q = self.client.post("/api/reveal_queue", headers=TOKEN, json={"plates_since": "2026-11-05"}).get_json()
         self.assertNotIn("waiting", [it["source_listing_id"] for it in q["vins"]])
-        ids = self.client.get("/review/pending_with_vin?without=1").get_json()["ids"]
-        self.assertEqual(ids, [waiting])
+        self.assertEqual((rows["waiting"]["status"], rows["waiting"]["vin"]), ("approved", "UNVERIFIED-OTOMOTO-waiting"))
 
     def test_queue_screen_tells_waiting_listings_from_those_without_a_vin(self):
         waiting = self.add("waiting")
@@ -2015,10 +2014,10 @@ class TestRevealEndpoints(ScrapingTestCase):
         self.assertEqual(html.count("VIN za „Pokaż VIN”</span>"), 1)
         self.assertEqual(html.count(">BRAK VIN</span>"), 1)
         self.assertIn("ukryty za „Pokaż VIN”", self.client.get(f"/review/{waiting}").get_data(as_text=True))
-        # Once Otomoto says there is none, it reads as any listing without a VIN
+        # Once Otomoto says there is none, it leaves the queue: a car without a VIN
         self.client.post("/api/reveal_result", headers=TOKEN, json={"id": waiting, "no_vin": True})
         html = self.client.get("/review").get_data(as_text=True)
-        self.assertEqual((html.count("VIN za „Pokaż VIN”</span>"), html.count(">BRAK VIN</span>")), (0, 2))
+        self.assertEqual((html.count("VIN za „Pokaż VIN”</span>"), html.count(">BRAK VIN</span>")), (0, 1))
 
     def test_reveal_job_reports_an_ad_without_a_vin_but_not_a_failed_request(self):
         import importlib
@@ -2282,22 +2281,7 @@ class TestOutsideSearch(unittest.TestCase):
                 self.assertIsNone(base_scraper._outside_search(cfg, cfg.defaults), cfg)
 
 
-class TestApproveWithoutVinKeepsVinsAwaitingReveal(ScrapingTestCase):
-    def test_only_listings_without_any_vin_are_listed(self):
-        conn = db.get_db()
-        for sid, source, vin, vc in (("behind", "otomoto", None, "found_in_schema"),
-                                     ("none", "otomoto", None, "none"),
-                                     ("olx", "olx", None, "found_in_schema"),
-                                     ("has", "otomoto", "WBS8M9C50J5K99001", "found_in_schema")):
-            conn.execute("INSERT INTO pending_listings (source, source_listing_id, make, model, vin, vin_confidence)"
-                         " VALUES (?, ?, 'BMW', 'M3', ?, ?)", (sid and source, sid, vin, vc))
-        conn.commit()
-        ids = self.client.get("/review/pending_with_vin?without=1").get_json()["ids"]
-        listed = {r["source_listing_id"] for r in conn.execute(
-            f"SELECT source_listing_id FROM pending_listings WHERE id IN ({','.join('?' * len(ids))})", ids)}
-        conn.close()
-        self.assertEqual(listed, {"none", "olx"})
-
+class TestRejectKeepsVinsAwaitingReveal(ScrapingTestCase):
     def seed(self):
         conn = db.get_db()
         for sid, vin, vc in (("behind", None, "found_in_schema"), ("masked", "WDB4632481X165XXX", "found_in_schema"),
