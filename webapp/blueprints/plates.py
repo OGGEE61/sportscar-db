@@ -76,13 +76,16 @@ def plate_cards(conn, status_filter):
 
 
 def card_matches(card, q):
-    """The /plates search: a car ID (#123, 123 or B12), else part of the VIN or of a plate (reading, stored
-    or reviewed)."""
+    """The /plates search: a car ID (#123 or 123), else part of the VIN or of a plate (reading, stored or
+    reviewed); a code ("kx7q", a car without a VIN) may also be part of a plate, so it finds both."""
     q = q.strip().lstrip("#").strip().upper()
     if not q:
         return True
-    if (car_id := parse_car_id(q)) is not None:
+    car_id = parse_car_id(q)
+    if q.isdigit():
         return card.get("car_id") == car_id
+    if car_id is not None and card.get("car_id") == car_id:
+        return True
     plates = (card.get("detected_plate"), card.get("car_plate"), card.get("reviewed_plate"))
     return q in (card.get("vin") or "") or any(q.replace(" ", "") in normalize_plate(p) for p in plates if p)
 

@@ -54,7 +54,7 @@ server = MCPServer(
         "the year; an import's date in Poland is not its first registration abroad, CEPiK events say "
         "'Pierwsza rejestracja za granicą'). A confirmed lookup approves the card by itself. "
         "Name every car by its ID (the 'id' field, written #123, the number shown before the VIN in the "
-        "app and searchable in Baza VIN-ów; a car without a VIN has one of its own series, #B12) together "
+        "app and searchable in Baza VIN-ów; a car without a VIN has a code instead, e.g. #kx7q) together "
         "with make and model, e.g. '#512 BMW M2 F87', so the user can find exactly which car you mean. A /plates card has no number of its own: the plate tools "
         "take the car's ID (or VIN), and a car has at most one card waiting. "
         "The user is the verifier: never change anything (no write tool, CEPiK lookup included) before the "
@@ -673,8 +673,8 @@ def change_vin(car: str, new_vin: str = "") -> str:
     scrapers check one, and it must fit the make); a car that already has it takes this one in, as
     merge_cars does. Empty: the VIN is fake or of another car, so the car becomes a car without a VIN
     (keyed by its newest ad) until an ad or CEPiK gives the real one. A corrected VIN keeps the car's ID;
-    a car that loses or gains a real VIN gets an ID of the other series (#B12 / #123), unless it is
-    merged. Only when the user agrees."""
+    a car that loses or gains a real VIN gets an ID of the other kind (a code like #kx7q / a number),
+    unless it is merged. Only when the user agrees."""
     conn = _db()
     try:
         row = _find_car(conn, car)

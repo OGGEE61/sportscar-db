@@ -66,7 +66,7 @@ class TestApproval(NoVinCase):
         self.ingest()
         self.assertEqual(self.approve(), PLH)
         car = self.rows("SELECT vin, car_id, vin_status FROM vehicles")[0]
-        self.assertEqual(car, {"vin": PLH, "car_id": -1, "vin_status": "placeholder"})      # shown as B1
+        self.assertEqual(car, {"vin": PLH, "car_id": -1, "vin_status": "placeholder"})      # shown as a code
         self.assertEqual(self.rows("SELECT vin, status FROM pending_listings"), [{"vin": PLH, "status": "approved"}])
         self.assertEqual(len(self.rows("SELECT * FROM listing_observations WHERE vin = ?", PLH)), 1)
 

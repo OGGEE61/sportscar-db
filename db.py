@@ -40,26 +40,72 @@ def is_placeholder_vin(vin) -> bool:
     return (vin or "").startswith(("PLH", "UNVERIFIED"))
 
 
-# A car without a VIN has an ID of its own series, shown as B1, B2, ... ("bez VIN-u") so that it is
-# never taken for a car with a VIN (1, 2, ...). Stored negative in vehicles.car_id (-1 is B1).
-NO_VIN_ID_PREFIX = "B"
+# A car without a VIN has an ID that never looks like the number of a car with one (#123): a code of
+# letters and a digit, letter-letter-digit-letter ("kx7q"; one letter more each time a length runs
+# out, past 97 336 cars). Stored as the next number of its own series, negative in vehicles.car_id
+# (-1, -2, ...); the code is that number shuffled (an affine map, so it can be read back and two cars
+# never share one), so codes in a row look unrelated. No i, l, o, 0 or 1: nothing to misread.
+_CODE_LETTERS, _CODE_DIGITS = "abcdefghjkmnpqrstuvwxyz", "23456789"
+# The step is odd and not a multiple of 23, so coprime to every length's count (2^3 * 23^k), and about
+# 0.618 of the 4-character count, so codes in a row scatter
+_CODE_STEP, _CODE_SHIFT = 60161, 31337
+
+
+def _code_shape(extra):
+    return [_CODE_LETTERS, _CODE_LETTERS, _CODE_DIGITS, _CODE_LETTERS] + [_CODE_LETTERS] * extra
+
+
+def _code_count(shape):
+    count = 1
+    for chars in shape:
+        count *= len(chars)
+    return count
+
+
+def _no_vin_code(n):
+    index, extra = n - 1, 0
+    while index >= _code_count(_code_shape(extra)):
+        index -= _code_count(_code_shape(extra))
+        extra += 1
+    shape = _code_shape(extra)
+    value = (index * _CODE_STEP + _CODE_SHIFT) % _code_count(shape)
+    code = ""
+    for chars in reversed(shape):
+        value, digit = divmod(value, len(chars))
+        code = chars[digit] + code
+    return code
+
+
+def _no_vin_number(code):
+    """The series number of a code, or None when the text is not one."""
+    offset = 0
+    for extra in range(len(code) - 4):
+        offset += _code_count(_code_shape(extra))
+    shape = _code_shape(len(code) - 4) if len(code) >= 4 else None
+    if not shape or any(ch not in chars for ch, chars in zip(code, shape)):
+        return None
+    value = 0
+    for ch, chars in zip(code, shape):
+        value = value * len(chars) + chars.index(ch)
+    count = _code_count(shape)
+    return offset + ((value - _CODE_SHIFT) * pow(_CODE_STEP, -1, count)) % count + 1
 
 
 def car_label(car_id) -> str:
-    """The car's ID as shown and searched for: "123", or "B12" for a car without a VIN."""
+    """The car's ID as shown and searched for: "123", or a code like "kx7q" for a car without a VIN."""
     if car_id is None:
         return ""
-    return f"{NO_VIN_ID_PREFIX}{-car_id}" if car_id < 0 else str(car_id)
+    return _no_vin_code(-car_id) if car_id < 0 else str(car_id)
 
 
 def parse_car_id(text):
-    """The stored car_id of an ID as typed ("123", "#123", "B12", "#b12"), or None when it is not one."""
-    key = (text or "").strip().lstrip("#").strip().upper()
+    """The stored car_id of an ID as typed ("123", "#123", "kx7q", "#KX7Q"), or None when it is not one
+    ("b123" is neither: never car 123)."""
+    key = (text or "").strip().lstrip("#").strip().lower()
     if key.isdigit():
         return int(key)
-    if key.startswith(NO_VIN_ID_PREFIX) and key[1:].isdigit():
-        return -int(key[1:])
-    return None
+    n = _no_vin_number(key)
+    return -n if n else None
 
 # Shared keep-alive session: avoids a new TLS handshake for every D1 query
 _D1_SESSION = _http.Session()
@@ -920,7 +966,7 @@ def init_db():
     # ── Migration 31: the car's ID ───────────────────────────────────────────
     # A short ID to find a car by (the VIN base's search, the review MCP server). Every car gets one:
     # a car with a VIN 1, 2, ...; a car without one (placeholder, UNVERIFIED…) a series of its own,
-    # stored -1, -2, ... and shown B1, B2, ... (car_label), so the two never look alike. The trigger
+    # stored -1, -2, ... and shown as a code like "kx7q" (car_label), so the two never look alike. The trigger
     # numbers every new car whichever path inserts it; resolve_placeholder() carries the ID over to a
     # corrected VIN of the same kind (a car that gains or loses a real VIN gets a new ID of the other
     # series; merged into a car that already has the VIN, it keeps that car's ID). The UPDATEs number
@@ -932,7 +978,7 @@ def init_db():
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_vehicles_car_id ON vehicles(car_id)")
     db.execute("""
         CREATE TABLE IF NOT EXISTS car_id_series (
-            series TEXT PRIMARY KEY,           -- 'vin' (1, 2, ...) or 'no_vin' (B1, B2, ...)
+            series TEXT PRIMARY KEY,           -- 'vin' (1, 2, ...) or 'no_vin' (-1, -2, ...: codes)
             last   INTEGER NOT NULL DEFAULT 0  -- the last number given
         )""")
     db.execute("INSERT OR IGNORE INTO car_id_series(series) VALUES ('vin'), ('no_vin')")
