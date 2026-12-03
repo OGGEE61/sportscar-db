@@ -71,7 +71,7 @@
 {% macro vin_block(c, vin, link=True, full=True, with_id=True) -%}
 <div class="vin-block">
   <div class="vin-line">
-    {%- if with_id and c.car_id %}<span class="car-id" title="ID auta w bazie (do wyszukiwania w Bazie VIN-ów)">#{{ c.car_id }}</span>{% endif %}
+    {%- if with_id and c.car_id %}<span class="car-id" title="ID auta w bazie (do wyszukiwania w Bazie VIN-ów)">#{{ c.car_id|car_label }}</span>{% endif %}
     {%- set shown = 'bez VIN-u' if vin.startswith('UNVERIFIED') or vin.startswith('PLH') else vin if full else vin[:12] ~ '…' %}
     {%- if link %}<a href="/vehicle/{{ vin }}" class="vin-code" title="{{ vin }}">{{ shown }}</a>
     {%- else %}<code class="vin-code" title="{{ vin }}">{{ shown }}</code>{% endif %}

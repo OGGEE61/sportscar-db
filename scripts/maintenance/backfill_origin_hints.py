@@ -47,7 +47,7 @@ def main():
     print("Rynek w bazie:", dict(Counter(cars[v]["origin_market"] or "—" for v in flagged)))
     for vin in flagged[:40]:
         c = cars[vin]
-        print(f"  #{c['car_id']} {c['make']} {c['model']} {vin} [{c['origin_market'] or '—'}] {found[vin][1]}")
+        print(f"  #{db.car_label(c['car_id'])} {c['make']} {c['model']} {vin} [{c['origin_market'] or '—'}] {found[vin][1]}")
     if dry or not found:
         conn.close()
         return

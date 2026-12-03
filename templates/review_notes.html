@@ -14,7 +14,7 @@
     <div class="d-flex justify-content-between flex-wrap gap-2">
       <div>
         <a href="/vehicle/{{ n.vin }}" class="fw-semibold">
-          {% if n.car_id %}<span class="car-id">#{{ n.car_id }}</span>{% endif %}
+          {% if n.car_id %}<span class="car-id">#{{ n.car_id|car_label }}</span>{% endif %}
           {{ n.make }} {{ n.model }}{% if n.variant %} {{ n.variant }}{% endif %}
         </a>
         {% if n.year %}<span class="text-muted">{{ n.year }}</span>{% endif %}

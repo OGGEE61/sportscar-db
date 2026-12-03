@@ -3,7 +3,7 @@
 {% from "_location.html" import location_cell %}
 {% from "_source.html" import source_badge %}
 {% macro num(n) %}{{ "{:,.0f}".format(n).replace(",", " ") }}{% endmacro %}
-{% block title %}{% if vehicle.car_id %}#{{ vehicle.car_id }} {% endif %}{{ vehicle.make }} {{ vehicle.model }} – SportsCar DB{% endblock %}
+{% block title %}{% if vehicle.car_id %}#{{ vehicle.car_id|car_label }} {% endif %}{{ vehicle.make }} {{ vehicle.model }} – SportsCar DB{% endblock %}
 {% block head %}
 <style>
   /* Header: photo | title, specs, VIN | price, then the actions under the text; one column on phones */
@@ -89,7 +89,7 @@
   {% endif %}
   <div class="vehicle-hero-main">
     <div class="vehicle-eyebrow">{{ vehicle.year or 'rocznik ?' }}{% if vehicle.body_type %} · {{ vehicle.body_type }}{% endif %}</div>
-    <h1 class="vehicle-title">{% if vehicle.car_id %}<span class="vehicle-id" title="ID auta w bazie (do wyszukiwania w Bazie VIN-ów)">#{{ vehicle.car_id }}</span> {% endif %}{{ vehicle.make }} {{ vehicle.model }}{% if vehicle.variant %} <span class="variant">{{ vehicle.variant }}</span>{% endif %}</h1>
+    <h1 class="vehicle-title">{% if vehicle.car_id %}<span class="vehicle-id" title="ID auta w bazie (do wyszukiwania w Bazie VIN-ów)">#{{ vehicle.car_id|car_label }}</span> {% endif %}{{ vehicle.make }} {{ vehicle.model }}{% if vehicle.variant %} <span class="variant">{{ vehicle.variant }}</span>{% endif %}</h1>
     <div class="spec-chips">
       {% if vehicle.power_hp %}<span class="spec-chip"><i class="bi bi-speedometer2"></i>{{ vehicle.power_hp }} KM</span>{% endif %}
       {% if vehicle.engine_cc %}<span class="spec-chip"><i class="bi bi-gear-wide-connected"></i>{{ num(vehicle.engine_cc) }} cm³{% if vehicle.engine_cyl %} · {{ vehicle.engine_cyl }} cyl.{% endif %}</span>{% endif %}

@@ -56,7 +56,7 @@
     <div class="d-flex flex-wrap justify-content-between gap-2">
       <div class="min-w-0">
         <a href="/vehicle/{{ c.vin }}" class="verify-title text-decoration-none">
-          {% if c.car_id %}<span class="car-id">#{{ c.car_id }}</span> {% endif %}{{ c.make }} {{ c.model }}{% if c.variant %} <span class="text-muted fw-normal">{{ c.variant }}</span>{% endif %}
+          {% if c.car_id %}<span class="car-id">#{{ c.car_id|car_label }}</span> {% endif %}{{ c.make }} {{ c.model }}{% if c.variant %} <span class="text-muted fw-normal">{{ c.variant }}</span>{% endif %}
         </a>
         {% if c.year %}<span class="text-muted small">{{ c.year }}</span>{% endif %}
         {% if c.ad_url %}<a href="{{ c.ad_url }}" target="_blank" rel="noopener" class="small ms-1">ogłoszenie <i class="bi bi-box-arrow-up-right"></i></a>{% endif %}
@@ -80,7 +80,7 @@
       {% if c.card_crop %}<img src="{{ c.card_crop }}" alt="Wycinek tablicy" class="verify-crop" loading="lazy">{% endif %}
       <span>Odczyt ze zdjęcia: <span class="font-monospace">{{ c.card_reading or '—' }}</span></span>
       <span class="text-muted">zatwierdź, sprawdź w CEPiK albo „Brak tablicy” na stronie auta</span>
-      <a href="/plates?q={{ c.car_id }}" class="ms-auto">w Tablicach</a>
+      <a href="/plates?q={{ c.car_id|car_label }}" class="ms-auto">w Tablicach</a>
     </div>
     {% endif %}
 

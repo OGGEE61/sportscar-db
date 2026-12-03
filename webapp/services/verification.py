@@ -4,7 +4,7 @@
 import json
 from datetime import datetime
 
-from db import real_vin_sql
+from db import parse_car_id, real_vin_sql
 from validation import is_valid_first_registration_date
 
 
@@ -232,13 +232,13 @@ def verify_counts(conn):
 
 
 def verify_search_sql(q):
-    """The Weryfikacja search: a car ID (#123), else part of the VIN or of the plate. Returns the SQL
-    condition on alias v and its parameters."""
+    """The Weryfikacja search: a car ID (#123, #B12), else part of the VIN or of the plate. Returns the
+    SQL condition on alias v and its parameters."""
     q = (q or "").strip().lstrip("#").strip().upper()
     if not q:
         return "", []
-    if q.isdigit():
-        return " AND v.car_id = ?", [int(q)]
+    if (car_id := parse_car_id(q)) is not None:
+        return " AND v.car_id = ?", [car_id]
     term = f"%{q.replace(' ', '')}%"
     return " AND (v.vin LIKE ? OR UPPER(REPLACE(COALESCE(v.registration_plate, ''), ' ', '')) LIKE ?)", [term, term]
 

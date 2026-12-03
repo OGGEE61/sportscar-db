@@ -2,7 +2,7 @@ import json
 import re
 
 from flask import Blueprint, jsonify, render_template, request
-from db import get_db
+from db import get_db, parse_car_id
 from webapp import invalidate_notifications
 from webapp.services.plate_rules import plate_candidates
 from webapp.services.plates import (REGISTERED_HINTS, approve_plate, clear_plate, normalize_plate, plate_card_hints,
@@ -76,13 +76,13 @@ def plate_cards(conn, status_filter):
 
 
 def card_matches(card, q):
-    """The /plates search: a car ID (#123 or 123), else part of the VIN or of a plate (reading, stored or
-    reviewed)."""
+    """The /plates search: a car ID (#123, 123 or B12), else part of the VIN or of a plate (reading, stored
+    or reviewed)."""
     q = q.strip().lstrip("#").strip().upper()
     if not q:
         return True
-    if q.isdigit():
-        return str(card.get("car_id") or "") == q
+    if (car_id := parse_car_id(q)) is not None:
+        return card.get("car_id") == car_id
     plates = (card.get("detected_plate"), card.get("car_plate"), card.get("reviewed_plate"))
     return q in (card.get("vin") or "") or any(q.replace(" ", "") in normalize_plate(p) for p in plates if p)
 
