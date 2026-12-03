@@ -3,6 +3,8 @@
 Each entry's "where" is a SQL condition on the `vehicles v` alias.
 """
 
+G_BASE = "v.make = 'Mercedes-Benz' AND v.variant = 'W460 / W461 / W463'"   # see the G-Class entries
+
 STANDARD_MODELS = [
     {
         "id": "alpina_bmw",
@@ -434,15 +436,41 @@ STANDARD_MODELS = [
         "engine": "3.0L diesel · 3.2-6.0L R6 / V8 benzyna · 109-381 HP · RWD / 4Matic",
         "where": "v.make = 'Mercedes-Benz' AND v.variant = 'W124'"
     },
+    # The G-Class up to the W464 is one scraper ("W460 / W461 / W463"); its generations are told apart
+    # here by the VIN's chassis code (WDB460..., WDB461..., WDB463...; a US-spec WDC... VIN is a W463).
+    # Without a VIN that says, the year does: before 1990 a W460, from 1990 (or no year) a W463 (the
+    # W461, a work vehicle, is rare and named by its VIN).
     {
-        "id": "g_w463",
-        "name": "Mercedes Klasa G (W460 / W461 / W463)",
+        "id": "g_w460",
+        "name": "Mercedes Klasa G (W460)",
         "make": "Mercedes-Benz",
         "model": "Klasa G",
-        "variant": "W460 / W461 / W463",
-        "years": "1979–2018",
-        "engine": "2.3-6.0L benzyna / diesel · 72-630 HP · 4WD",
-        "where": "v.make = 'Mercedes-Benz' AND v.variant = 'W460 / W461 / W463'"
+        "variant": "W460",
+        "years": "1979–1992",
+        "engine": "2.3-2.8L benzyna / 2.4-3.0L diesel · 72-156 HP · 4WD",
+        "where": f"{G_BASE} AND (substr(v.vin, 4, 3) = '460' OR (substr(v.vin, 4, 3) NOT IN ('461', '463') "
+                 "AND v.vin NOT LIKE 'WDC%' AND v.year < 1990))"
+    },
+    {
+        "id": "g_w461",
+        "name": "Mercedes Klasa G (W461)",
+        "make": "Mercedes-Benz",
+        "model": "Klasa G",
+        "variant": "W461",
+        "years": "1992–2022",
+        "engine": "2.3L benzyna / 2.9-3.0L diesel · 72-211 HP · 4WD",
+        "where": f"{G_BASE} AND substr(v.vin, 4, 3) = '461'"
+    },
+    {
+        "id": "g_w463",
+        "name": "Mercedes Klasa G (W463)",
+        "make": "Mercedes-Benz",
+        "model": "Klasa G",
+        "variant": "W463",
+        "years": "1990–2018",
+        "engine": "3.0-6.0L benzyna / diesel · 113-630 HP · 4WD",
+        "where": f"{G_BASE} AND (substr(v.vin, 4, 3) = '463' OR v.vin LIKE 'WDC%' "
+                 "OR (substr(v.vin, 4, 3) NOT IN ('460', '461') AND COALESCE(v.year, 9999) >= 1990))"
     },
     {
         "id": "rsq3_8u",

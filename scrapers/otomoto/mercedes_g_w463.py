@@ -3,6 +3,8 @@ model — run directly to scrape.
 
 Otomoto splits them by generation. The G55 AMG has its own scraper, so it is skipped here
 (titled ads only: a G55 titled just "Klasa G" is not found by that scraper and stays here).
+One scraper for the three: the model catalog tells the generation from the VIN (or the year), so no
+model_id is declared here (webapp/model_catalog.py, g_w460 / g_w461 / g_w463).
 """
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -22,7 +24,6 @@ CONFIG = ScraperConfig(
     model   = "Klasa G",
     variant = "W460 / W461 / W463",
     source  = "otomoto",
-    model_id = "g_w463",
     list_url = (
         "https://www.otomoto.pl/osobowe/mercedes-benz/g-klasa"
         "?search%5Bfilter_enum_generation%5D%5B0%5D=gen-w460-1979-1992"

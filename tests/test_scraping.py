@@ -1443,7 +1443,11 @@ class TestNewModelRules(unittest.TestCase):
         cars = [("A", "Mercedes-Benz", "Klasa E", "W211 E63 AMG", 514, 6208, "e63_w211"),
                 ("B", "Mercedes-Benz", "Klasa E", "W212 E63 AMG", 557, 5461, "e63_w212"),
                 ("C", "Mercedes-Benz", "Klasa E", "W211 E55 AMG", 476, 5439, "e55_w211"),
-                ("D", "Mercedes-Benz", "Klasa G", "W460 / W461 / W463", 544, 5461, "g_w463"),
+                ("D", "Mercedes-Benz", "Klasa G", "W460 / W461 / W463", 544, 5461, "g_w463"),   # nothing says: W463
+                ("WDB4602371X012345", "Mercedes-Benz", "Klasa G", "W460 / W461 / W463", 88, 2299, "g_w460"),
+                ("WDB4613281X123456", "Mercedes-Benz", "Klasa G", "W460 / W461 / W463", 156, 2874, "g_w461"),
+                ("WDB4632751X234567", "Mercedes-Benz", "Klasa G", "W460 / W461 / W463", 296, 4966, "g_w463"),
+                ("WDCYC7DF1EX123456", "Mercedes-Benz", "Klasa G", "W460 / W461 / W463", 563, 5461, "g_w463"),  # US-spec
                 ("E", "Mercedes-Benz", "Klasa G", "G55 AMG W463", 507, 5439, "g55_w463"),
                 ("F", "Mercedes-Benz", "Klasa S", "W140", 394, 5987, "s_w140"),
                 ("I", "Mercedes-Benz", "Klasa E", "W124", 220, 3199, "e_w124"),
@@ -1453,6 +1457,11 @@ class TestNewModelRules(unittest.TestCase):
         out = resolve_model_ids(conn)
         for car in cars:
             self.assertEqual(out[car[0]], car[6], car[3])
+        # Without a VIN that says, the year does
+        conn.execute("INSERT INTO vehicles VALUES ('UNVERIFIED-OTOMOTO-1', 'Mercedes-Benz', 'Klasa G', 'W460 / W461 / W463', 90, 2299, 1985, NULL, NULL), "
+                     "('UNVERIFIED-OTOMOTO-2', 'Mercedes-Benz', 'Klasa G', 'W460 / W461 / W463', 211, 2987, 2004, NULL, NULL)")
+        out = resolve_model_ids(conn)
+        self.assertEqual((out["UNVERIFIED-OTOMOTO-1"], out["UNVERIFIED-OTOMOTO-2"]), ("g_w460", "g_w463"))
         # Only the single rule matches: /models and CEPiK use the rule directly
         for car in cars:
             hits = [m["id"] for m in STANDARD_MODELS
