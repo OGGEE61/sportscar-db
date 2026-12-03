@@ -232,15 +232,20 @@ def verify_counts(conn):
 
 
 def verify_search_sql(q):
-    """The Weryfikacja search: a car ID (#123, #B12), else part of the VIN or of the plate. Returns the
-    SQL condition on alias v and its parameters."""
+    """The Weryfikacja search: a car ID (#123), else part of the VIN or of the plate; a code ("kx7q", a car
+    without a VIN) may also be part of a plate, so it finds both. Returns the SQL condition on alias v and
+    its parameters."""
     q = (q or "").strip().lstrip("#").strip().upper()
     if not q:
         return "", []
-    if (car_id := parse_car_id(q)) is not None:
+    car_id = parse_car_id(q)
+    if q.isdigit():
         return " AND v.car_id = ?", [car_id]
     term = f"%{q.replace(' ', '')}%"
-    return " AND (v.vin LIKE ? OR UPPER(REPLACE(COALESCE(v.registration_plate, ''), ' ', '')) LIKE ?)", [term, term]
+    text = "v.vin LIKE ? OR UPPER(REPLACE(COALESCE(v.registration_plate, ''), ' ', '')) LIKE ?"
+    if car_id is not None:
+        return f" AND (v.car_id = ? OR {text})", [car_id, term, term]
+    return f" AND ({text})", [term, term]
 
 
 def verify_cars(conn, issue="open", q="", page=1, total=None):
