@@ -314,7 +314,9 @@ STANDARD_MODELS = [
         "variant": "Cayman 981 / GT4",
         "years": "2013–2016",
         "engine": "3.4L / 3.8L Flat-6 NA · 325-385 HP · RWD",
-        "where": "v.make = 'Porsche' AND v.model = 'Cayman' AND (v.variant LIKE '%981%' OR (v.year >= 2013 AND v.year <= 2016))"
+        # 2016 is the year of both the 981 and the 718: the variant decides it when it names one
+        "where": "v.make = 'Porsche' AND v.model = 'Cayman' AND (v.variant LIKE '%981%' OR (v.year >= 2013 AND v.year <= 2016 "
+                 "AND COALESCE(v.variant, '') NOT LIKE '%718%'))"
     },
     {
         "id": "cayman_718",
@@ -324,7 +326,8 @@ STANDARD_MODELS = [
         "variant": "718 Cayman",
         "years": "2016–",
         "engine": "2.5L Turbo / 4.0L NA · 350-500 HP · RWD",
-        "where": "v.make = 'Porsche' AND (v.model = '718' OR v.model = 'Cayman' OR v.model = '718 Cayman') AND (v.variant LIKE '%718%' OR v.year >= 2016)"
+        "where": "v.make = 'Porsche' AND (v.model = '718' OR v.model = 'Cayman' OR v.model = '718 Cayman') AND (v.variant LIKE '%718%' "
+                 "OR (v.year >= 2016 AND COALESCE(v.variant, '') NOT LIKE '%981%'))"
     },
     {
         "id": "macan_gen1",
