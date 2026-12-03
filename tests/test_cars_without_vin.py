@@ -62,9 +62,8 @@ class NoVinCase(unittest.TestCase):
 
 
 class TestApproval(NoVinCase):
-    def test_an_ad_without_a_vin_becomes_a_car_without_a_vin(self):
-        self.ingest()
-        self.assertEqual(self.approve(), PLH)
+    def test_an_ad_without_a_vin_becomes_a_car_without_a_vin_at_once(self):
+        self.assertEqual(self.ingest()["tag"], "new")             # no review: nobody can add the VIN there
         car = self.rows("SELECT vin, car_id, vin_status FROM vehicles")[0]
         self.assertEqual(car, {"vin": PLH, "car_id": -1, "vin_status": "placeholder"})      # shown as a code
         self.assertEqual(self.rows("SELECT vin, status FROM pending_listings"), [{"vin": PLH, "status": "approved"}])
@@ -89,14 +88,12 @@ class TestApproval(NoVinCase):
 class TestIngest(NoVinCase):
     def test_a_car_without_a_vin_keeps_its_price_history(self):
         self.ingest(price=200000)
-        self.approve()
         self.assertEqual(self.ingest(price=190000)["tag"], "price_updated")
         prices = [r["price_pln"] for r in self.rows("SELECT price_pln FROM listing_observations WHERE vin = ? ORDER BY id", PLH)]
         self.assertEqual(prices, [200000, 190000])
 
     def test_the_car_moves_to_the_vin_its_ad_shows_later(self):
         self.ingest()
-        self.approve()
         self.ingest(vin=VIN)
         cars = self.rows("SELECT vin, car_id FROM vehicles")
         self.assertEqual(cars, [{"vin": VIN, "car_id": 1}])
@@ -108,14 +105,12 @@ class TestIngest(NoVinCase):
         self.ingest(sid="2", vin=VIN)          # the same car on another ad, with its VIN
         self.approve("2")
         self.ingest()
-        self.approve()
         self.ingest(vin=VIN)
         self.assertEqual(self.rows("SELECT vin, car_id FROM vehicles"), [{"vin": VIN, "car_id": 1}])
         self.assertEqual(len(self.rows("SELECT * FROM listing_observations WHERE vin = ?", VIN)), 3)   # 2 approvals, 1 seen again
 
     def test_a_fake_vin_or_one_of_another_make_does_not_move_it(self):
         self.ingest()
-        self.approve()
         self.ingest(vin="WBSTS010609B33333")
         self.ingest(vin="WP0AA2A72JL100755")
         self.assertEqual([r["vin"] for r in self.rows("SELECT vin FROM vehicles")], [PLH])
@@ -123,14 +118,43 @@ class TestIngest(NoVinCase):
     def test_a_vin_of_another_make_does_not_join_an_ad_to_that_car(self):
         self.ingest(sid="2", vin="WP0AA2A72JL100755", make="Porsche")
         self.approve("2")
-        self.assertEqual(self.ingest(sid="3", vin="WP0AA2A72JL100755", make="Audi")["tag"], "pending")
+        self.assertEqual(self.ingest(sid="3", vin="WP0AA2A72JL100755", make="Audi")["tag"], "new")   # a car without a VIN
+        self.assertEqual(self.rows("SELECT vin FROM pending_listings WHERE source_listing_id = '3'"),
+                         [{"vin": "UNVERIFIED-OTOMOTO-3"}])
+
+    def test_an_otomoto_vin_behind_show_vin_waits_for_the_reveal(self):
+        res = self.client.post("/api/ingest_pending", headers=TOKEN, json={
+            "source": "otomoto", "source_listing_id": "5", "make": "BMW", "model": "M3", "year": 2018,
+            "vin": None, "vin_confidence": "found_in_schema"})
+        self.assertEqual(res.get_json()["tag"], "pending")
+        self.assertEqual(self.rows("SELECT COUNT(*) AS n FROM vehicles"), [{"n": 0}])
+
+    def test_an_ad_with_a_new_real_vin_waits_for_review(self):
+        self.assertEqual(self.ingest(vin=VIN)["tag"], "pending")
+
+
+class TestReject(NoVinCase):
+    def test_rejecting_the_ad_takes_its_car_without_a_vin_away(self):
+        self.ingest()                                                # "not this model": out of the statistics
+        ad = self.rows("SELECT id FROM pending_listings")[0]["id"]
+        self.client.post(f"/review/{ad}/reject?ajax=1", data={"reason": "removed from approved"})
+        self.assertEqual(self.rows("SELECT COUNT(*) AS n FROM vehicles"), [{"n": 0}])
+        self.assertEqual(self.rows("SELECT COUNT(*) AS n FROM listing_observations"), [{"n": 0}])
+        self.assertEqual(self.rows("SELECT status FROM pending_listings"), [{"status": "rejected"}])
+
+    def test_bulk_reject_too_and_a_car_with_a_vin_stays(self):
+        self.ingest()
+        self.ingest(sid="2", vin=VIN)
+        self.approve("2")
+        ids = [r["id"] for r in self.rows("SELECT id FROM pending_listings")]
+        self.client.post("/review/bulk_reject?ajax=1", data={"ids": ids})
+        self.assertEqual([r["vin"] for r in self.rows("SELECT vin FROM vehicles")], [VIN])
 
 
 class TestQueues(NoVinCase):
     def setUp(self):
         super().setUp()
         self.ingest()
-        self.approve()
         conn = db.get_db()
         conn.execute("UPDATE vehicles SET registration_plate = 'WW12345', first_registration_date = '2018-05-05', "
                      "origin_market = 'USA', ai_conflict = 1")
@@ -180,6 +204,39 @@ class TestPages(NoVinCase):
         page = self.client.get("/vehicles?status=placeholder").get_data(as_text=True)
         self.assertIn(f"/vehicle/{PLH}", page)
         self.assertIn("bez VIN-u", page)
+
+
+class TestStoredAds(NoVinCase):
+    def test_ads_rejected_for_the_vin_become_cars_without_a_vin(self):
+        from scripts.maintenance import novin_ads_to_cars as job
+        conn = db.get_db()
+        for sid, status, notes, active, vc in (
+                ("1", "rejected", "Missing/Invalid VIN", 1, None),
+                ("2", "rejected", "Missing/Invalid VIN", 0, None),        # gone from the site
+                ("3", "rejected", "Fałszywy VIN", 1, None),
+                ("4", "rejected", "Nowe X3 G45 (M50), nie M40i G01", 1, None),   # another model: stays out
+                ("5", "pending", None, 1, None),
+                ("6", "pending", None, 1, "found_in_schema")):            # VIN behind "Show VIN": waits
+            conn.execute("""INSERT INTO pending_listings (source, source_listing_id, make, model, year, status,
+                            review_notes, is_listing_active, vin_confidence, price_pln, scraped_at, checked_at)
+                            VALUES ('otomoto', ?, 'BMW', 'M3', 2018, ?, ?, ?, ?, 200000, '2026-11-01', '2026-11-20')""",
+                         (sid, status, notes, active, vc))
+        conn.commit()
+        ads = job.ads_to_turn(conn)
+        self.assertEqual(sorted(a["source_listing_id"] for a in ads), ["1", "2", "3", "5"])
+        self.assertEqual(sorted(a["source_listing_id"] for a in job.ads_to_turn(conn, active_only=True)), ["1", "3", "5"])
+        for ad in ads:
+            job.turn(conn, ad)
+        conn.commit()
+        conn.close()
+        cars = {r["vin"] for r in self.rows("SELECT vin FROM vehicles")}
+        self.assertEqual(cars, {f"UNVERIFIED-OTOMOTO-{sid}" for sid in "1235"})
+        sightings = {r["source_listing_id"]: r["removed_at"] for r in self.rows(
+            "SELECT source_listing_id, removed_at FROM listing_observations")}
+        self.assertEqual(sightings, {"1": None, "2": "2026-11-20", "3": None, "5": None})
+        self.assertEqual({r["source_listing_id"]: r["status"] for r in self.rows(
+            "SELECT source_listing_id, status FROM pending_listings WHERE source_listing_id IN ('4', '6')")},
+            {"4": "rejected", "6": "pending"})
 
 
 if __name__ == "__main__":

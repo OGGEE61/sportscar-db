@@ -1,4 +1,4 @@
-from db import make_placeholder_vin
+from db import is_placeholder_vin, make_placeholder_vin
 from webapp.helpers import is_valid_registration_plate, safe_float, safe_int
 from webapp.regions import CITY_TO_REGION
 from webapp.model_catalog import assign_model_id
@@ -63,9 +63,19 @@ import urllib.request
 import urllib.parse
 from bs4 import BeautifulSoup
 import json
+import time
+from functools import lru_cache
 
+_NOMINATIM_GAP = 1.0      # seconds between requests: Nominatim's usage policy allows one a second
+_nominatim_last = 0.0
+
+
+@lru_cache(maxsize=2048)  # a city's region does not change: asked once per process, even in bulk
 def _enrich_location_with_nominatim(city_name):
+    global _nominatim_last
     if not city_name: return None
+    time.sleep(max(0.0, _nominatim_last + _NOMINATIM_GAP - time.monotonic()))
+    _nominatim_last = time.monotonic()
     try:
         url = f"https://nominatim.openstreetmap.org/search?city={urllib.parse.quote(city_name)}&country=Poland&format=json&addressdetails=1"
         req = urllib.request.Request(url, headers={'User-Agent': 'SportsCarDB/1.0'})
@@ -111,11 +121,62 @@ def _enrich_otomoto_ad(url):
         print("Enrich error:", e)
     return {}
 
-def _approve_listing(conn, listing, overrides=None):
+def has_real_vin(vin, make) -> bool:
+    """Whether an ad's VIN is a real one of its make: else the ad makes a car without a VIN."""
+    return bool(vin) and is_plausible_vin(vin) and vin_fits_make(vin, make)
+
+
+def vin_awaits_reveal(listing) -> bool:
+    """True for an otomoto ad whose VIN sits behind "Show VIN" and was not revealed yet.
+
+    Such a listing has a VIN; the reveal job fills it in (scripts/maintenance/reveal_pending_vins.py).
+    It waits in the review queue rather than becoming a car without a VIN or being rejected.
+    """
+    return (listing["source"] == "otomoto" and listing["vin_confidence"] == "found_in_schema"
+            and not (listing["vin"] or "").strip())
+
+
+# SQL twin of vin_awaits_reveal(): an Otomoto listing whose VIN is behind "Show VIN" and not revealed yet
+AWAITS_REVEAL_SQL = ("source = 'otomoto' AND vin_confidence = 'found_in_schema' "
+                     "AND COALESCE(TRIM(vin), '') = ''")
+
+
+def becomes_car_without_vin(listing) -> bool:
+    """An ad that needs no review: without a real VIN nobody can add one on /review, so it is a car
+    without a VIN at once (api_ingest_pending), unless its VIN only waits behind "Show VIN"."""
+    return not has_real_vin((listing["vin"] or "").strip().upper(), listing["make"]) and not vin_awaits_reveal(listing)
+
+
+def drop_cars_without_vin(conn, listing_ids):
+    """A rejected ad ("not this model") takes its car without a VIN along, so the car leaves the
+    statistics too; a car that another approved ad still names keeps the rest of its sightings."""
+    if not listing_ids:
+        return
+    marks = ",".join("?" * len(listing_ids))
+    ads = conn.execute(f"SELECT id, vin, source, source_listing_id FROM pending_listings WHERE id IN ({marks})",
+                       list(listing_ids)).fetchall()
+    for ad in ads:
+        if not is_placeholder_vin(ad["vin"]):
+            continue
+        others = conn.execute(f"SELECT 1 FROM pending_listings WHERE vin = ? AND status = 'approved' "
+                              f"AND id NOT IN ({marks}) LIMIT 1", [ad["vin"], *listing_ids]).fetchone()
+        if others:
+            conn.execute("DELETE FROM listing_observations WHERE vin = ? AND source = ? AND source_listing_id = ?",
+                         (ad["vin"], ad["source"], ad["source_listing_id"]))
+            continue
+        for table in ("listing_observations", "condition_reports", "tags", "favorites", "review_notes",
+                      "plate_review_queue", "cepik_reports"):
+            conn.execute(f"DELETE FROM {table} WHERE vin = ?", (ad["vin"],))
+        conn.execute("DELETE FROM vehicles WHERE vin = ?", (ad["vin"],))
+
+
+def _approve_listing(conn, listing, overrides=None, fetch_ad=True):
     """Upsert vehicle + insert observation + mark pending row approved.
 
     overrides: dict of form fields that take precedence over listing values
                (used by the manual review form). Pass None for auto-approve.
+    fetch_ad: without overrides, fill missing details from the Otomoto ad page; False where the
+              scraper has just sent the ad (api_ingest_pending) or for stored ads in bulk.
     Returns the VIN string used.
     """
     overrides = overrides or {}
@@ -123,7 +184,7 @@ def _approve_listing(conn, listing, overrides=None):
 
     # Scrape ad details dynamically if missing
     enriched = {}
-    if not overrides:
+    if not overrides and fetch_ad:
         enriched = _enrich_otomoto_ad(listing.get("source_url"))
 
     def _get(key, cast=None):
@@ -140,7 +201,7 @@ def _approve_listing(conn, listing, overrides=None):
     # a placeholder for this ad, kept with its sightings and price history. When the ad later shows
     # its VIN, the car moves to it (api_ingest_pending, db.resolve_placeholder).
     vin = (overrides.get("vin") or listing["vin"] or "").strip().upper()
-    if not (is_plausible_vin(vin) and vin_fits_make(vin, _get("make"))):
+    if not has_real_vin(vin, _get("make")):
         vin = make_placeholder_vin(
             listing["source"] or "olx",
             listing["source_listing_id"] or str(listing["id"])
