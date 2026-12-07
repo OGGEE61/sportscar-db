@@ -5,7 +5,7 @@ otomoto.pl, OLX and autoplac.pl several times a day; the app keeps every sightin
 how a car's price moved, when its ad disappeared, and whether the same car came back later under a
 new ad.
 
-Built for one enthusiast's daily use: about 45 models (BMW M, AMG, Audi RS, Porsche, a few
+Built for one enthusiast's daily use: about 50 models (BMW M, AMG, Audi RS, Porsche, a few
 classics), a review queue for new cars, and pages that answer "what is this model worth now?" and
 "is this ad a good deal?".
 
@@ -31,8 +31,20 @@ How a listing becomes data:
 4. **Link.**
    - Known VIN: the listing joins that car and a price observation is recorded.
    - New VIN: the listing waits in the **review queue** ("Kolejka") for approval.
-   - No valid VIN: the car gets a placeholder that is re-keyed to the real VIN once it is found.
+   - No real VIN: the listing becomes a **car without a VIN** at once, with no review, since
+     nobody could add the VIN there either. An Otomoto VIN still behind "Show VIN" waits for the
+     reveal instead. The car is keyed by a placeholder that is re-keyed to the real VIN once an ad
+     or CEPiK gives it. Rejecting the ad on Kolejka ("not this model") removes the car again.
 5. **Re-observe.** Later sightings add observations; an ad that leaves the search is marked gone.
+
+**Car IDs.** Every car has a short ID shown before its VIN and accepted by every search box. A car
+with a VIN gets a number (`#512`). A car without one gets a letter code (`#hk4n`), so the two can
+never be confused. IDs are never reused, and a car that gains or loses its VIN gets an ID of the
+other kind.
+
+**Duplicates.** The same car often appears without a VIN on several portals, or under a mistyped
+VIN. `webapp/services/duplicates.py` finds such pairs (same photo, same description, same plate or
+first registration date, close VINs) and proposes merges. A person approves every merge.
 
 ---
 
@@ -41,7 +53,7 @@ How a listing becomes data:
 | Page | What it shows |
 |---|---|
 | **Pulpit** (`/`) | Totals, charts (makes, price ranges, weekly volume, map), newest sightings |
-| **Modele** (`/models`) | One model: median and average price, price vs mileage, table of its cars |
+| **Modele** (`/models`) | One model: median and average price, price vs mileage, table of its cars. "Tylko z VIN-em" (default) or "Wszystkie", which adds cars without a VIN |
 | **Auta** (`/vehicles`) | Every car, with filters and sorting |
 | **Poznań** (`/poznan`) | Newest ads around Poznań, each with its price against the median of similar cars |
 | **Ulubione** (`/favorites`) | Cars you starred (the star sits next to every VIN) |
@@ -49,6 +61,7 @@ How a listing becomes data:
 | **Weryfikacja** (`/verify`) | Every car with something left to check, one row per car: its plate card, CEPiK miss, origin conflict and review notes; search by car ID, VIN or plate |
 | **Tablice** (`/plates`) | Registration plates read from photos, to confirm |
 | **CEPiK** (`/cepik`) | Reports from the state vehicle register: insurance, inspection, odometer history |
+| **Logi** (`/logs`) | Scraper and job runs, errors, expired Otomoto sessions, login locks |
 | Car page (`/vehicle/<vin>`) | Everything about one car: ads, price timeline, damage history, tags, and a "Do sprawdzenia" panel to close what is open on it |
 
 Every list marks a car with the same set of badges: plate, VIN status, origin market, CEPiK
@@ -58,6 +71,15 @@ price statistics. A car filed under the wrong model can be hidden from its page 
 model") and restored later.
 
 The interface is in Polish. Code, comments, commits and pull requests are in English.
+
+### Review with Claude
+
+[scripts/review_mcp.py](scripts/review_mcp.py) is an MCP server (registered in `.mcp.json`) that
+lets Claude help with the checks above: read /plates cards with their photos, run CEPiK lookups,
+settle origin conflicts, write damage entries and review notes, and propose duplicate merges. It
+uses the same functions as the pages, on the database `.env` points at. Its write tools change
+that database, so each change is made only after the user has approved it. Install with
+`pip install -r requirements-mcp.txt`.
 
 ---
 
@@ -137,6 +159,12 @@ python scrapers/run_all.py w124            # by target name (see run_all.py)
 
 # OLX
 python scrapers/run_olx.py next_4
+
+# Otomoto needs a logged-in session to decrypt and reveal VINs. This opens Google Chrome:
+# log in, press Enter, and it writes scrapers/otomoto_cookies.json (git-ignored). The
+# browser's own anti-bot cookie (datadome) is left out on purpose: sent by a script it gets
+# every "Show VIN" request blocked.
+python scripts/extract_otomoto_cookies.py
 
 # autoplac (VIN and plate are public there, no cookies needed)
 python scrapers/run_autoplac.py bmw        # also: mercedes, audi, porsche, all
