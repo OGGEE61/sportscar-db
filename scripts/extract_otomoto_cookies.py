@@ -40,6 +40,8 @@ CHROME_PATHS = [
 
 # Cookies the scraper needs for VIN decryption (see refresh_session in base_scraper.py)
 KEY_COOKIES = ("id_token", "refresh_token", "client_id")
+# Not saved: the scrapers ignore it anyway (IGNORED_COOKIES in scrapers/base_scraper.py)
+IGNORED_COOKIES = ("datadome",)
 
 
 def start_chrome(port):
@@ -80,7 +82,8 @@ def main():
     finally:
         proc.terminate()
 
-    cookies = [c for c in cookies if "otomoto" in c.get("domain", "")]
+    # datadome is the browser's own anti-bot cookie: a script sending it gets blocked
+    cookies = [c for c in cookies if "otomoto" in c.get("domain", "") and c["name"] not in IGNORED_COOKIES]
     names = {c["name"] for c in cookies}
     missing = [n for n in KEY_COOKIES if n not in names]
     if not cookies:

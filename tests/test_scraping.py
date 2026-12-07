@@ -2363,3 +2363,18 @@ class TestAuditListings(unittest.TestCase):
 
     def test_rejected_without_any_vin_stays(self):
         self.assertEqual(self.audit(self.listing(status="rejected"), self.configs)["verdict"], "ok")
+
+
+class TestLoadCookies(unittest.TestCase):
+    def test_datadome_cookie_is_dropped_in_every_format(self):
+        import tempfile
+        formats = (json.dumps([{"name": "id_token", "value": "a"}, {"name": "datadome", "value": "d"}]),
+                   json.dumps({"id_token": "a", "datadome": "d"}),
+                   "id_token=a; datadome=d")
+        for content in formats:
+            with tempfile.TemporaryDirectory() as tmp:
+                path = os.path.join(tmp, "otomoto_cookies.json")
+                with open(path, "w") as f:
+                    f.write(content)
+                with mock.patch.object(base_scraper, "COOKIES_FILE", path):
+                    self.assertEqual(base_scraper.load_cookies(), {"id_token": "a"}, content)
