@@ -189,16 +189,27 @@ def _load_summary():
         "unique_ads":       s["unique_ads"],
         "avg_price":        round(s["avg_price"]) if s["avg_price"] else 0,
     }
+    conn.close()
+    return {"stats": stats}
+
+
+def _otomoto_session():
+    """The newest run's Otomoto session state when it is not ok (for the banner), else None.
+
+    Read on every load, outside the cached aggregates, so new cookies clear the banner at once.
+    Newest id first, it stops at the first run that reported a state: a few rows (ordered by
+    run_date it scanned the whole log, ~5.6k rows)."""
+    conn = get_db()
     try:
         sess = conn.execute(
             "SELECT session_status, run_date FROM scraper_logs "
-            "WHERE session_status IS NOT NULL AND session_status != '' ORDER BY run_date DESC, id DESC LIMIT 1"
+            "WHERE session_status IS NOT NULL AND session_status != '' ORDER BY id DESC LIMIT 1"
         ).fetchone()
     except Exception:  # column not migrated yet
         sess = None
-    conn.close()
-    otomoto_session = dict(sess) if sess and sess["session_status"] != "ok" else None
-    return {"stats": stats, "otomoto_session": otomoto_session}
+    finally:
+        conn.close()
+    return dict(sess) if sess and sess["session_status"] != "ok" else None
 
 
 # Aggregates kept in the database (webapp.services.stored_cache) for hours: a cold instance reads
@@ -209,9 +220,8 @@ CHARTS_TTL_S = 6 * 3600
 
 @bp.route("/api/dashboard/summary")
 def dashboard_summary():
-    data = _cached("summary", lambda: stored("dashboard_summary", SUMMARY_TTL_S, _load_summary))
-    stats, otomoto_session = data["stats"], data["otomoto_session"]
-    resp = make_response(render_template("_dashboard_summary.html", stats=stats, otomoto_session=otomoto_session))
+    stats = _cached("summary", lambda: stored("dashboard_summary", SUMMARY_TTL_S, _load_summary))["stats"]
+    resp = make_response(render_template("_dashboard_summary.html", stats=stats, otomoto_session=_otomoto_session()))
     return _private_cache(resp)
 
 
