@@ -5,7 +5,7 @@ import json
 from datetime import datetime
 
 from db import parse_car_id, real_vin_sql
-from validation import is_valid_first_registration_date
+from validation import NOT_IMPORTED, is_valid_first_registration_date
 
 
 def damage_marks(conn, vin):
@@ -179,10 +179,16 @@ VERIFY_ISSUES = {
                                     AND NOT EXISTS (SELECT 1 FROM cepik_reports r WHERE r.vin = l.vin)"""),
     "origin": ("Rynek", ORIGIN_OPEN_VINS),
     "notes": ("Notatki", "SELECT vin FROM review_notes WHERE resolved_at IS NULL"),
+    # Built for North America or brought from there; a UNION keeps each half on its partial index
     "damage": ("Z Ameryki, bez szkody", f"""SELECT dv.vin FROM vehicles dv
                                             WHERE dv.origin_market IN {NORTH_AMERICA} AND dv.data_checked_at IS NULL
                                               AND NOT EXISTS (SELECT 1 FROM condition_reports cr
-                                                              WHERE cr.vin = dv.vin AND cr.accident_free = 0)"""),
+                                                              WHERE cr.vin = dv.vin AND cr.accident_free = 0)
+                                            UNION
+                                            SELECT iv.vin FROM vehicles iv
+                                            WHERE iv.imported_from IN {NORTH_AMERICA} AND iv.data_checked_at IS NULL
+                                              AND NOT EXISTS (SELECT 1 FROM condition_reports cr
+                                                              WHERE cr.vin = iv.vin AND cr.accident_free = 0)"""),
     # Marked damaged (by the portal or the ad's text) and not dismissed, yet no damage history entry:
     # the mark is automatic, the history is written by a person (or the review MCP) from what the ad says.
     # Through pending_listings' unique (source, source_listing_id): one row per mark.
@@ -323,7 +329,8 @@ def verify_cars(conn, issue="open", q="", page=1, total=None):
     return cars, total
 
 
-# Origins that name the country a damage happened in (a damage history entry's country)
+# Origins that name the country a damage happened in (a damage history entry's country); the
+# country the car was brought from names it first (any but NOT_IMPORTED)
 _DAMAGE_COUNTRIES = ("USA", "Kanada", "USA/Kanada", "Japonia", "Szwajcaria", "Zatoka Perska")
 
 
@@ -332,13 +339,14 @@ def decide_past_damage(conn, vin, action):
     with the newest such ad's words ("… (według ogłoszenia)"), the ad as its source and the car's origin
     as its country when it is one; "dismiss": not a damage, the proposal goes (from every ad of the car).
     Returns the message for the row."""
-    ad = conn.execute("""SELECT p.past_damage, p.source_url, v.origin_market FROM pending_listings p
+    ad = conn.execute("""SELECT p.past_damage, p.source_url, v.origin_market, v.imported_from FROM pending_listings p
                          JOIN vehicles v ON v.vin = p.vin
                          WHERE p.vin = ? AND p.past_damage IS NOT NULL ORDER BY p.id DESC LIMIT 1""", (vin,)).fetchone()
     if not ad:
         return "Nie ma tu już propozycji."
     if action == "add":
-        country = ad["origin_market"] if ad["origin_market"] in _DAMAGE_COUNTRIES else None
+        country = (ad["imported_from"] if ad["imported_from"] and ad["imported_from"] != NOT_IMPORTED
+                   else ad["origin_market"] if ad["origin_market"] in _DAMAGE_COUNTRIES else None)
         add_condition_report(conn, vin, accident_free=0, notes=f"„{ad['past_damage']}” (według ogłoszenia)",
                              country=country, inspection_by=ad["source_url"], source_method="ad text")
         return "Dodano wpis o szkodzie do historii auta."

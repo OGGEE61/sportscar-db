@@ -8,7 +8,7 @@
   <span class="badge flag flag-plate" title="{{ 'Tablica odczytana ze zdjęcia' if c.flag_plate_from_photo else 'Tablica rejestracyjna' }}">
     {%- if c.flag_plate_from_photo %}<i class="bi bi-camera me-1"></i>{% endif %}{{ c.flag_plate }}</span>
   {%- elif is_abroad(c) -%}
-  <span class="badge flag flag-info" title="Uszkodzone auto z {{ c.flag_origin }}: najpewniej jeszcze nie sprowadzone do Polski, więc bez tablicy i poza statystykami cen"><i class="bi bi-airplane me-1"></i>W {{ 'Kanadzie' if c.flag_origin == 'Kanada' else 'USA' }}</span>
+  <span class="badge flag flag-info" title="Uszkodzone auto z {{ came_from(c) }}: najpewniej jeszcze nie sprowadzone do Polski, więc bez tablicy i poza statystykami cen"><i class="bi bi-airplane me-1"></i>W {{ 'Kanadzie' if came_from(c) == 'Kanada' else 'USA' }}</span>
   {%- else -%}
   <span class="badge flag flag-warn" title="Brak tablicy rejestracyjnej">Brak tablicy</span>
   {%- endif -%}
@@ -28,7 +28,10 @@
   {%- endif -%}
 
   {%- if c.flag_origin -%}
-  <span class="badge flag flag-info" title="Rynek pochodzenia">{{ c.flag_origin }}</span>
+  <span class="badge flag flag-info" title="Rynek (wersja): na jaki rynek auto zbudowano">{{ c.flag_origin }}</span>
+  {%- endif -%}
+  {%- if c.flag_import and c.flag_import != c.flag_origin and not (c.flag_import == 'Salon Polska' and c.flag_origin == 'Polska') -%}
+  <span class="badge flag flag-info" title="Sprowadzony z: kraj, z którego auto przyjechało do Polski"><i class="bi bi-box-arrow-in-down-right me-1"></i>{{ c.flag_import }}</span>
   {%- endif -%}
 
   {%- if c.flag_cepik == 'stolen' -%}

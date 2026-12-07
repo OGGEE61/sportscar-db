@@ -6,7 +6,7 @@ from db import get_db
 from webapp.helpers import damage_reason_sql
 from webapp.services import verification
 from webapp.services.listings import AWAITS_REVEAL_SQL, _approve_listing, drop_cars_without_vin, has_real_vin
-from validation import MARKETS, ORIGIN_UNKNOWN
+from validation import IMPORT_COUNTRIES, MARKETS, ORIGIN_UNKNOWN
 
 bp = Blueprint("review", __name__)
 
@@ -104,6 +104,22 @@ def decide_origin(conn, vin, market):
             color_int = CASE WHEN ? = ai_suggested_market THEN COALESCE(color_int, ai_interior_color) ELSE color_int END
         WHERE vin = ?
     """, (chosen, chosen, vin))
+    conn.commit()
+    return None, 200
+
+
+def decide_import_country(conn, vin, country):
+    """Store the country the car was brought to Poland from as decided: one of IMPORT_COUNTRIES
+    (NOT_IMPORTED: bought new in Poland) or "nieznany". Scraping keeps it from then on. Apart from
+    the origin market (decide_origin), the market the car was built for. Returns an error message
+    and HTTP status, or (None, 200)."""
+    if country not in IMPORT_COUNTRIES and country != ORIGIN_UNKNOWN:
+        return "Nieznany kraj", 400
+    cur = conn.execute("UPDATE vehicles SET imported_from = ?, imported_from_checked_at = CURRENT_TIMESTAMP, "
+                       "updated_at = CURRENT_TIMESTAMP WHERE vin = ?",
+                       (None if country == ORIGIN_UNKNOWN else country, vin))
+    if not cur.rowcount:
+        return "Nie znaleziono auta", 404
     conn.commit()
     return None, 200
 

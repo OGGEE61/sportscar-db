@@ -52,7 +52,10 @@ def resolve_market(vin: str, description: str, make: str = None) -> str:
     if has_keyword(["kanady", "kanada", "z kanady", "kanadyjska"]):
         return "Kanada"
         
-    if has_keyword(["japonii", "japonia", "jdm", "z japonii"]):
+    # The version, not the route: a European car bought at a Japanese auction ("sprowadzony z
+    # Japonii") is still European. The route is validation.import_country_from_text.
+    if has_keyword(["jdm", "wersja japońska", "wersji japońskiej", "rynek japoński", "rynku japońskiego",
+                    "na rynek japoński", "japan spec", "japanese spec"]):
         return "Japonia"
         
     if has_keyword(["szwajcarii", "szwajcaria", "ze szwajcarii"]):

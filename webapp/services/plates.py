@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 from itertools import chain, zip_longest
 
-from validation import is_valid_first_registration_date
+from validation import NOT_IMPORTED, is_valid_first_registration_date
 from webapp.services.plate_rules import plate_candidates, plate_kind
 
 # Lookups CEPiK may get for one card: its likeliest plate and date pairs
@@ -166,7 +166,7 @@ def plate_check_plan(conn, vin=None) -> dict:
     args = (vin,) if vin else ()
     cards = conn.execute(f"""
         SELECT q.id, q.vin, q.listing_id, q.detected_plate, v.registration_plate AS car_plate, v.make, v.year,
-               v.origin_market, v.first_registration_date AS car_date
+               v.origin_market, v.imported_from, v.first_registration_date AS car_date
         FROM plate_review_queue q JOIN vehicles v ON v.vin = q.vin
         WHERE q.status = 'pending' AND q.vin NOT LIKE 'PLH%' AND q.vin NOT LIKE 'UNVERIFIED%' {"AND q.vin = ?" if vin else ""}
         ORDER BY q.id
@@ -247,7 +247,9 @@ def plate_card_hints(card: dict) -> list:
     checks did."""
     hints = []
     reading, ad_plate = normalize_plate(card["detected_plate"]), normalize_plate(card["car_plate"])
-    year, dates, origin = card["year"], card["dates"], card["origin_market"]
+    # Where it was brought from, else the market it was built for
+    year, dates = card["year"], card["dates"]
+    origin = card.get("imported_from") or card["origin_market"]
     if ad_plate and not plate_candidates(ad_plate):
         hints.append(f"{ad_plate} nie ma formatu polskiej tablicy: auto może jeździć na tablicach zagranicznych "
                      "albo nie być zarejestrowane w Polsce, a wtedy CEPiK go nie zna.")
@@ -265,7 +267,7 @@ def plate_card_hints(card: dict) -> list:
             hints.append(f"Data {dates[0]} to najpewniej sam rok z ogłoszenia: CEPiK wymaga dokładnej daty pierwszej rejestracji.")
         if year and first_year < year - 1:
             hints.append(f"Data pierwszej rejestracji ({dates[0]}) jest wcześniejsza niż rocznik auta ({year}).")
-        elif year and first_year >= year + 2 and origin and origin != "Polska":
+        elif year and first_year >= year + 2 and origin and origin not in ("Polska", NOT_IMPORTED):
             hints.append(f"Auto sprowadzone ({origin}): data z ogłoszenia może być datą rejestracji w Polsce, "
                          "a CEPiK wymaga daty pierwszej rejestracji za granicą.")
     if card["todo"]:

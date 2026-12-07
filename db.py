@@ -1110,6 +1110,18 @@ def init_db():
         )""")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(39,'not_same_cars')")
 
+    # ── Migration 40: the country a car was brought to Poland from ───────────
+    # Apart from origin_market, the market it was built for: a European car bought at a Japanese
+    # auction is "Europa" there and "Japonia" here (validation.import_country_from_text; NOT_IMPORTED
+    # for a car bought new in Poland). imported_from_checked_at: set by a person, scraping keeps it.
+    # The partial index serves "Z Ameryki, bez szkody" on /verify for cars imported from North America.
+    have = {r[1] for r in db.execute("PRAGMA table_info(vehicles)").fetchall()}
+    for col in ("imported_from", "imported_from_checked_at"):
+        if col not in have:
+            db.execute(f"ALTER TABLE vehicles ADD COLUMN {col} TEXT")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_vehicles_unchecked_import ON vehicles(imported_from) WHERE data_checked_at IS NULL")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(40,'imported_from')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()
