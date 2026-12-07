@@ -291,6 +291,16 @@ class TestSessionHealth(ScrapingTestCase):
         self.log("garbage")
         self.assertNotIn("Sesja Otomoto wygasła".encode(), self.client.get("/api/dashboard/summary").data)
 
+    def test_banner_is_not_kept_in_the_cached_summary(self):
+        # The statistics are cached for hours; the session state must still be read fresh
+        from webapp.blueprints import dashboard
+        self.log("expired")
+        stats = dashboard._load_summary()
+        with mock.patch.object(dashboard, "stored", return_value=stats):
+            self.assertIn("Sesja Otomoto wygasła".encode(), self.client.get("/api/dashboard/summary").data)
+            self.log("ok")
+            self.assertNotIn("Sesja Otomoto wygasła".encode(), self.client.get("/api/dashboard/summary").data)
+
 class TestPlateDateQuality(ScrapingTestCase):
     def ingest(self, sid, **extra):
         body = {"source": "otomoto", "source_listing_id": sid, "make": "BMW", "model": "X3 M",
