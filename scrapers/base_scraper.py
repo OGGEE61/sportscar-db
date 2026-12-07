@@ -232,8 +232,20 @@ def price_in_pln(amount: Optional[int], currency: Optional[str]) -> tuple:
     return (round(amount * rate) if rate else None), (amount if cur == "EUR" else None)
 
 
+# DataDome's anti-bot cookie belongs to the browser that got it. Sent by a script it gets the
+# requests blocked (HTTP 403 on "Show VIN", 2026-12-07); without it Otomoto hands the script a
+# fresh one of its own.
+IGNORED_COOKIES = ("datadome",)
+
+
 def load_cookies() -> dict:
-    """Load cookies from otomoto_cookies.json.
+    """Otomoto session cookies (otomoto_cookies.json), without IGNORED_COOKIES."""
+    cookies = _read_cookie_file()
+    return {k: v for k, v in cookies.items() if k not in IGNORED_COOKIES}
+
+
+def _read_cookie_file() -> dict:
+    """Read cookies from otomoto_cookies.json.
 
     Accepts two formats:
       - Cookie-Editor JSON array: [{name, value, ...}, ...]
