@@ -72,6 +72,9 @@ class TestEvidence(unittest.TestCase):
         self.assertEqual(duplicates.compare(dict(a, vin="WP0ZZZ99ZKS100001"), b)[2], [])
         # Close VINs are only a lead (two cars of one batch at a dealer)
         self.assertEqual(duplicates.compare({"vin": TYPO, "make": "BMW"}, {"vin": REAL, "make": "BMW"})[0], [])
+        # One town written by two portals, with and without the region
+        self.assertIn("miasto Konin", duplicates.compare(dict(a, location_city="Konin, Wielkopolskie"),
+                                                         dict(b, location_city="Konin"))[1])
 
 
 class DuplicatesCase(unittest.TestCase):
