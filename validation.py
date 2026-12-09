@@ -333,6 +333,54 @@ NORTH_AMERICAN_EQUIPMENT = (
 )
 
 
+
+# ── Import route: the country a car was brought to Poland from ───────────────────────────────
+# Not the market it was built for (origin_market, from the VIN and the ad's words on the version):
+# a European car bought at a Japanese auction is "Europa" by version and "Japonia" by route.
+NOT_IMPORTED = "Salon Polska"
+# Genitive forms in ads ("sprowadzony z Niemiec") -> the country as stored
+_IMPORT_FROM = {
+    "niemiec": "Niemcy", "holandii": "Holandia", "belgii": "Belgia", "francji": "Francja",
+    "włoch": "Włochy", "wloch": "Włochy", "austrii": "Austria", "szwajcarii": "Szwajcaria",
+    "szwecji": "Szwecja", "norwegii": "Norwegia", "danii": "Dania", "czech": "Czechy",
+    "hiszpanii": "Hiszpania", "luksemburga": "Luksemburg", "anglii": "Wielka Brytania",
+    "wielkiej brytanii": "Wielka Brytania", "uk": "Wielka Brytania", "usa": "USA",
+    "stanów": "USA", "stanow": "USA", "stanów zjednoczonych": "USA", "ameryki": "USA",
+    "kanady": "Kanada", "japonii": "Japonia", "dubaju": "Zatoka Perska", "emiratów": "Zatoka Perska",
+    "emiratow": "Zatoka Perska", "zea": "Zatoka Perska", "korei": "Korea",
+}
+IMPORT_COUNTRIES = sorted(set(_IMPORT_FROM.values())) + [NOT_IMPORTED]
+_COUNTRY = "|".join(sorted((re.escape(k) for k in _IMPORT_FROM), key=len, reverse=True))
+# "sprowadzony z Niemiec", "sprowadzona ze Szwajcarii", "import z Japonii", "auto z Holandii", "kupiony w USA"
+_IMPORTED_RE = re.compile(
+    rf"\b(?:sprowadz\w*|import\w*|przywiezion\w*|kupion\w*|auto|autko|samoch[oó]d|pochodz\w*|aukcj\w*)"
+    rf"(?:\s+\w+){{0,2}}?\s+(?:z|ze|w|we|na)\s+({_COUNTRY})\b", re.I)
+# "krajowy" / "auto krajowe", not "wersja krajowa Kanada" (an equipment code) or "droga krajowa 78";
+# "z polskiego salonu", not a dealer's "pochodzą z polskich salonów" about its whole stock
+_NOT_IMPORTED_RE = re.compile(r"\b(?:salon(?:u|owy|owa)?\s+(?:polska|pl|polski)|polski(?:ego|m)?\s+salon(?:u|ie)?\b|krajow[ye]\b|"
+                              r"kupion\w*\s+w\s+polskim\s+salonie)", re.I)
+_US_AUCTION_RE = re.compile(r"\b(?:copart|iaai|manheim)\b", re.I)
+# "nie jest z USA", "nie sprowadzony z Niemiec": a denial names no route
+_DENIAL_RE = re.compile(r"\bnie\s+(?:jest\s+|był\w*\s+|pochodzi\s+)?(?:sprowadz\w*\s+)?(?:z|ze)\s+\w+", re.I)
+
+
+def import_country_from_text(description: str):
+    """The country an ad says the car was brought from (one of IMPORT_COUNTRIES), NOT_IMPORTED for a
+    car bought new in Poland, or None when the ad does not say, or names two countries (a broker's
+    template: "Oferta sprowadzenia auta z Korei. Autko ze Stanów")."""
+    text = _DENIAL_RE.sub(" ", description or "")
+    countries = {_IMPORT_FROM[m.group(1).lower()] for m in _IMPORTED_RE.finditer(text)}
+    if len(countries) > 1:
+        return None
+    if countries:
+        return countries.pop()
+    if _US_AUCTION_RE.search(text):
+        return "USA"
+    if _NOT_IMPORTED_RE.search(text):
+        return NOT_IMPORTED
+    return None
+
+
 def north_american_equipment(description: str):
     """(market, reasons) when the ad lists equipment only North American cars have, else (None, []).
     Canada wins over the USA when both appear (a Canadian car has the satellite tuner too)."""

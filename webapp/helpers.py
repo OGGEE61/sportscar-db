@@ -90,8 +90,19 @@ def overseas_damaged_listing_sql(alias):
             f"WHERE d.source = {alias}.source AND d.source_listing_id = {alias}.source_listing_id AND d.dismissed = 0))")
 
 
+def came_from(c):
+    """Where the car came to Poland from: its import route (flag_import) when known, else the market
+    it was built for (flag_origin). `c` is a row that selected car_flags_sql()."""
+    def flag(key):
+        try:
+            return c[key]
+        except (KeyError, IndexError):
+            return None
+    return flag("flag_import") or flag("flag_origin")
+
+
 def is_abroad(c) -> bool:
-    """The car is almost surely still abroad: it comes from the USA or Canada, an ad of it is
+    """The car is almost surely still abroad: it comes from the USA or Canada (came_from), an ad of it is
     marked damaged and it has no Polish plate (a plate means it was imported). `c` is a row that
     selected car_flags_sql(), so this costs no query."""
     def flag(key):
@@ -99,7 +110,7 @@ def is_abroad(c) -> bool:
             return c[key]
         except (KeyError, IndexError):   # a row without the flags: not marked, as in the templates
             return None
-    return bool((flag("flag_origin") or "") in OVERSEAS_ORIGINS and not flag("flag_plate") and flag("flag_sold_damaged"))
+    return bool((came_from(c) or "") in OVERSEAS_ORIGINS and not flag("flag_plate") and flag("flag_sold_damaged"))
 
 
 # A car filed under a model it is not (an M8 sold as an M5, a 2 Series as an M2), hidden from the
@@ -114,7 +125,7 @@ PHOTO_PLATE_TAGS = ("photo extracted", "AI extracted plate")
 
 def car_flags_sql(alias="v"):
     """SELECT columns of the markers every list shows next to a car (templates/_car_flags.html):
-    car_id (the car's ID, the number shown before its VIN), flag_vin_status, flag_plate, flag_origin, flag_favorite (the star), flag_plate_from_photo, flag_sold_damaged, flag_damage_history,
+    car_id (the car's ID, the number shown before its VIN), flag_vin_status, flag_plate, flag_origin, flag_import (the country it was brought from), flag_favorite (the star), flag_plate_from_photo, flag_sold_damaged, flag_damage_history,
     flag_damage_country,
     flag_cepik ('ok' | 'rollback' | 'stolen' | NULL without a report), flag_rollback_km,
     flag_cepik_mismatch (CEPiK did not find the car by its VIN, plate and first registration date),
@@ -129,6 +140,7 @@ def car_flags_sql(alias="v"):
         {a}.vin_status AS flag_vin_status,
         {a}.registration_plate AS flag_plate,
         {a}.origin_market AS flag_origin,
+        {a}.imported_from AS flag_import,
         EXISTS (SELECT 1 FROM favorites ff WHERE ff.vin = {a}.vin) AS flag_favorite,
         EXISTS (SELECT 1 FROM tags ft WHERE ft.vin = {a}.vin AND ft.tag IN ({tags})) AS flag_plate_from_photo,
         EXISTS (SELECT 1 FROM listing_observations fx WHERE fx.vin = {a}.vin AND {damaged_ad_sql("fx")}) AS flag_sold_damaged,

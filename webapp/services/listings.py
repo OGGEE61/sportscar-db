@@ -3,7 +3,7 @@ from webapp.helpers import is_valid_registration_plate, safe_float, safe_int
 from webapp.regions import CITY_TO_REGION
 from webapp.model_catalog import assign_model_id
 from webapp.services.plates import normalize_plate
-from validation import is_plausible_vin, north_american_equipment, vin_fits_make
+from validation import import_country_from_text, is_plausible_vin, north_american_equipment, vin_fits_make
 def infer_vehicle_specs(make, model, variant="", raw_title=""):
     """Infer known model specs for performance cars if fields are empty."""
     text = f"{make or ''} {model or ''} {variant or ''} {raw_title or ''}".lower()
@@ -244,6 +244,8 @@ def _approve_listing(conn, listing, overrides=None, fetch_ad=True):
     # Equipment only North American cars have: a hint for the Weryfikacja page, kept until a newer ad shows another
     hint_market, hint_reasons = north_american_equipment(listing.get("raw_description"))
     hint = "Kody wyposażenia z ogłoszenia: " + "; ".join(hint_reasons) if hint_market else None
+    # The country the ad says the car was brought from (not the market it was built for)
+    imported_from = import_country_from_text(listing.get("raw_description"))
 
     # An origin market a person decided on /review/origins (origin_checked_at) is not overwritten.
     # A newer ad's first registration date replaces the car's, except: the date CEPiK confirmed (the
@@ -258,8 +260,8 @@ def _approve_listing(conn, listing, overrides=None, fetch_ad=True):
           (vin, make, model, variant, year, body_type,
            engine_cc, engine_cyl, power_hp, fuel_type, drivetrain, transmission,
            color_ext, color_int, equipment, registration_plate, first_registration_date, origin_market,
-           vin_status, source_method, origin_hint_market, origin_hint, last_ad_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+           vin_status, source_method, origin_hint_market, origin_hint, last_ad_at, imported_from)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(vin) DO UPDATE SET
           make        = COALESCE(excluded.make, make),
           model       = COALESCE(excluded.model, model),
@@ -284,6 +286,8 @@ def _approve_listing(conn, listing, overrides=None, fetch_ad=True):
           equipment   = COALESCE(excluded.equipment, equipment),
           origin_hint_market = COALESCE(excluded.origin_hint_market, origin_hint_market),
           origin_hint = COALESCE(excluded.origin_hint, origin_hint),
+          imported_from = CASE WHEN imported_from_checked_at IS NULL
+                               THEN COALESCE(excluded.imported_from, imported_from) ELSE imported_from END,
           last_ad_at  = CASE WHEN excluded.last_ad_at > COALESCE(last_ad_at, '') THEN excluded.last_ad_at ELSE last_ad_at END,
           data_checked_at = CASE WHEN excluded.last_ad_at > data_checked_at THEN NULL ELSE data_checked_at END,
           updated_at  = datetime('now')
@@ -311,6 +315,7 @@ def _approve_listing(conn, listing, overrides=None, fetch_ad=True):
         hint_market,
         hint,
         listing["scraped_at"],
+        imported_from,
     ))
 
     conn.execute("""

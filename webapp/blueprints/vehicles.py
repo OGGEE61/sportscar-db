@@ -23,7 +23,8 @@ bp = Blueprint("vehicles", __name__)
 
 PER_PAGE = 50
 
-# "Pochodzenie" choices: the origin markets each leaves out. A car of unknown origin (most) passes.
+# "Pochodzenie" choices: the origins each leaves out, by the market the car was built for or the
+# country it was brought from (either one). A car of unknown origin (most) passes.
 ORIGIN_FILTERS = {
     "no_usa":  ("Bez USA i Kanady", OVERSEAS_ORIGINS),
     "europe":  ("Bez aut spoza Europy", (*OVERSEAS_ORIGINS, "Japonia", "Zatoka Perska")),
@@ -66,8 +67,9 @@ def history_filter(args):
     conds, params = [], []
     if origin:
         left_out = ORIGIN_FILTERS[origin][1]
-        conds.append(f"COALESCE(v.origin_market, '') NOT IN ({','.join('?' * len(left_out))})")
-        params += left_out
+        marks = ",".join("?" * len(left_out))
+        conds.append(f"COALESCE(v.origin_market, '') NOT IN ({marks}) AND COALESCE(v.imported_from, '') NOT IN ({marks})")
+        params += [*left_out, *left_out]
     mileage = latest_mileage_sql("v")
     if chosen["km_from"] is not None:
         conds.append(f"{mileage} >= ?"); params.append(chosen["km_from"])
@@ -462,7 +464,8 @@ def vehicle_detail(vin):
     # From North America: almost always a damaged car, so its page points to the auctions. Only the
     # origin market tells: where the VIN says it was built does not (every X3 is built in the USA,
     # also those sold in Europe).
-    north_american = vehicle["origin_market"] in OVERSEAS_ORIGINS
+    # Built for North America or brought from there: either way the auctions are worth a look.
+    north_american = vehicle["origin_market"] in OVERSEAS_ORIGINS or vehicle["imported_from"] in OVERSEAS_ORIGINS
     # Not decided yet, but the ads list equipment only North American cars have (validation.north_american_equipment)
     equipment_hint = (vehicle["origin_hint"] if not north_american and vehicle["origin_hint_market"]
                       and not vehicle["origin_checked_at"] else None)

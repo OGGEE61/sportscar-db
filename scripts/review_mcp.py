@@ -26,10 +26,10 @@ from mcp_types import ToolAnnotations
 from PIL import Image as PILImage
 
 import db
-from validation import MARKETS, OVERSEAS_ORIGINS, is_plausible_vin, is_valid_first_registration_date, vin_fits_make
+from validation import IMPORT_COUNTRIES, MARKETS, OVERSEAS_ORIGINS, is_plausible_vin, is_valid_first_registration_date, vin_fits_make
 from webapp import media_url
 from webapp.blueprints.plates import plate_cards, review_card
-from webapp.blueprints.review import ORIGIN_UNKNOWN, decide_origin, origin_conflicts
+from webapp.blueprints.review import ORIGIN_UNKNOWN, decide_import_country, decide_origin, origin_conflicts
 from webapp.services import duplicates, verification
 from webapp.services.plates import check_card_in_cepik, normalize_plate
 
@@ -325,15 +325,36 @@ def list_origin_conflicts(limit: int = 20) -> str:
 
 @server.tool(annotations=WRITE)
 def set_origin_market(vin: str, market: str) -> str:
-    """Decide a car's origin market, flagged by Bielik or not: "Polska", "Europa", "USA", "Kanada",
-    "Japonia", "Szwajcaria", "Zatoka Perska", or "nieznany". Kept from then on: scraping does not
-    overwrite it and Bielik does not flag it again. Only when the user agrees."""
+    """Decide a car's origin market, the market it was BUILT FOR (its version), flagged by Bielik or
+    not: "Polska", "Europa", "USA", "Kanada", "Japonia", "Szwajcaria", "Zatoka Perska", or "nieznany".
+    Not where it was imported from: a European car bought at a Japanese auction stays "Europa" here
+    (set_import_country takes "Japonia"). Kept from then on: scraping does not overwrite it and
+    Bielik does not flag it again. Only when the user agrees."""
     conn = _db()
     try:
         error, _status = decide_origin(conn, vin, market)
     finally:
         conn.close()
     return error or f"Zapisano rynek: {market}."
+
+
+@server.tool(annotations=WRITE)
+def set_import_country(car: str, country: str) -> str:
+    """Decide the country a car was brought to Poland FROM (its import route), apart from the market
+    it was built for (set_origin_market). `car`: its ID (#123) or VIN. `country`: one of
+    IMPORT_COUNTRIES (e.g. "Niemcy", "Japonia", "USA", "Szwajcaria"; "Salon Polska" for a car bought
+    new in Poland) or "nieznany". Kept from then on: scraping does not overwrite it. Only when the
+    user agrees."""
+    conn = _db()
+    try:
+        row = _find_car(conn, car)
+        if not row:
+            return f"Nie ma auta {car}."
+        error, _status = decide_import_country(conn, row["vin"], country)
+    finally:
+        conn.close()
+    return error and f"{error}: jeden z {', '.join(IMPORT_COUNTRIES)} albo „nieznany”." or \
+        f"#{db.car_label(row['car_id'])}: sprowadzony z {country}."
 
 
 # ── Checking a car's data ─────────────────────────────────────────────────────
@@ -444,6 +465,8 @@ def show_car(vin: str, photos: int = 4) -> list:
         "first_registration_date": {"stored": car["first_registration_date"],
                                     "in_ads": sorted({a["first_registration_date"] for a in ads if a["first_registration_date"]})},
         "origin": {"stored": car["origin_market"], "decided_by_hand_at": car.get("origin_checked_at"),
+                   "imported_from": car.get("imported_from"),
+                   "imported_from_decided_at": car.get("imported_from_checked_at"),
                    "bielik": car.get("ai_suggested_market"), "bielik_disagrees": bool(car.get("ai_conflict")),
                    "bielik_reasoning": car.get("ai_reasoning"),
                    "equipment_hint": car.get("origin_hint") and {"market": car.get("origin_hint_market"),

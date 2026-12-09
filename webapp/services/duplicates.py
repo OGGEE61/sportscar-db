@@ -118,14 +118,19 @@ def compare(a, b, dealer_plates=frozenset()):
             medium.append(f"przebieg {ma} / {mb} km")
         elif abs(ma - mb) > max(15000, 0.2 * max(ma, mb)):
             against.append(f"inne przebiegi ({ma}, {mb} km)")
-    if a.get("location_city") and a.get("location_city") == b.get("location_city"):
-        medium.append(f"miasto {a['location_city']}")
+    if (city := _city(a)) and city == _city(b):
+        medium.append(f"miasto {city}")
     pr_a, pr_b = a.get("price_pln"), b.get("price_pln")
     if pr_a and pr_b and abs(pr_a - pr_b) <= 0.1 * max(pr_a, pr_b):
         medium.append(f"cena {round(pr_a)} / {round(pr_b)} zł")
     if both_vins and vin_difference(a["vin"], b["vin"]) > 2 and len(strong) < 2:
         against.append(DIFFERENT_VINS)
     return strong, medium, against
+
+
+def _city(car):
+    """The town without the region: OLX writes "Konin, Wielkopolskie", Otomoto "Konin"."""
+    return (car.get("location_city") or "").split(",")[0].strip()
 
 
 def _group(car):
