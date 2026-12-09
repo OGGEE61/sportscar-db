@@ -1,7 +1,7 @@
 # SportsCar DB
 
 A small web app that follows the **Polish used market for performance cars**. Scrapers read
-otomoto.pl, OLX and autoplac.pl several times a day; the app keeps every sighting, so you can see
+three online car marketplaces several times a day; the app keeps every sighting, so you can see
 how a car's price moved, when its ad disappeared, and whether the same car came back later under a
 new ad.
 
@@ -21,8 +21,8 @@ ad (resale, relist) is expected: it becomes another listing of the same car.
 
 How a listing becomes data:
 
-1. **Scrape.** A scraper reads an ad from otomoto, OLX or autoplac.
-2. **Find the VIN.** From the ad's data, from Otomoto's "Show VIN" (needs a logged-in session, and
+1. **Scrape.** A scraper reads an ad from one of the marketplaces.
+2. **Find the VIN.** From the ad's data, from marketplace A's "Show VIN" (needs a logged-in session, and
    is rate-limited on purpose: see `REVEALS_PER_DAY` in `scrapers/base_scraper.py`), or from the
    description.
 3. **Validate.** `validation.is_plausible_vin` (one implementation for scrapers and app) rejects
@@ -32,7 +32,7 @@ How a listing becomes data:
    - Known VIN: the listing joins that car and a price observation is recorded.
    - New VIN: the listing waits in the **review queue** ("Kolejka") for approval.
    - No real VIN: the listing becomes a **car without a VIN** at once, with no review, since
-     nobody could add the VIN there either. An Otomoto VIN still behind "Show VIN" waits for the
+     nobody could add the VIN there either. A marketplace A VIN still behind "Show VIN" waits for the
      reveal instead. The car is keyed by a placeholder that is re-keyed to the real VIN once an ad
      or CEPiK gives it. Rejecting the ad on Kolejka ("not this model") removes the car again.
 5. **Re-observe.** Later sightings add observations; an ad that leaves the search is marked gone.
@@ -61,7 +61,7 @@ first registration date, close VINs) and proposes merges. A person approves ever
 | **Weryfikacja** (`/verify`) | Every car with something left to check, one row per car: its plate card, CEPiK miss, origin conflict and review notes; search by car ID, VIN or plate |
 | **Tablice** (`/plates`) | Registration plates read from photos, to confirm |
 | **CEPiK** (`/cepik`) | Reports from the state vehicle register: insurance, inspection, odometer history |
-| **Logi** (`/logs`) | Scraper and job runs, errors, expired Otomoto sessions, login locks |
+| **Logi** (`/logs`) | Scraper and job runs, errors, expired marketplace sessions, login locks |
 | Car page (`/vehicle/<vin>`) | Everything about one car: ads, price timeline, damage history, tags, and a "Do sprawdzenia" panel to close what is open on it |
 
 Every list marks a car with the same set of badges: plate, VIN status, origin market, CEPiK
@@ -152,25 +152,17 @@ python app.py         # http://127.0.0.1:5555
 Run a scraper in a second terminal:
 
 ```bash
-# Otomoto
-python scrapers/otomoto/audi_rs3_8v.py     # one model
 python scrapers/run_all.py next_3          # the three models that waited longest
 python scrapers/run_all.py w124            # by target name (see run_all.py)
+# Each marketplace has its own runner in scrapers/ (run_*.py) and one file per model.
 
-# OLX
-python scrapers/run_olx.py next_4
+# Marketplace A needs a logged-in session to decrypt and reveal VINs: the cookie script in
+# scripts/ opens Google Chrome, you log in and press Enter, and it writes the cookie file
+# (git-ignored). The browser's own anti-bot cookie is left out on purpose: sent by a script it
+# gets every "Show VIN" request blocked.
 
-# Otomoto needs a logged-in session to decrypt and reveal VINs. This opens Google Chrome:
-# log in, press Enter, and it writes scrapers/otomoto_cookies.json (git-ignored). The
-# browser's own anti-bot cookie (datadome) is left out on purpose: sent by a script it gets
-# every "Show VIN" request blocked.
-python scripts/extract_otomoto_cookies.py
-
-# autoplac (VIN and plate are public there, no cookies needed)
-python scrapers/run_autoplac.py bmw        # also: mercedes, audi, porsche, all
-
-# Check that every autoplac scraper fetches the right model (live, saves nothing)
-python scripts/verify_autoplac.py
+# Check that every marketplace C scraper fetches the right model (live, saves nothing):
+# the verify script in scripts/.
 ```
 
 Other tools:
@@ -183,11 +175,11 @@ python scripts/maintenance/export_d1.py        # copy production into local_copy
 
 ### Adding a model
 
-1. Add `scrapers/otomoto/<model>.py` with a `ScraperConfig` (search URL, year range, validator).
-2. Add the OLX and autoplac variants, which reuse the Otomoto config (`dataclasses.replace`).
-3. Register all three in `scrapers/run_all.py`, `run_olx.py` and `run_autoplac.py`.
+1. Add the model's file for marketplace A with a `ScraperConfig` (search URL, year range, validator).
+2. Add the variants for the other two marketplaces, which reuse that config (`dataclasses.replace`).
+3. Register all three in their runners (`scrapers/run_*.py`).
 4. Add the model to `webapp/model_catalog.py` so it appears on **Modele**.
-5. Add its expected power and engine range to `scripts/verify_autoplac.py`, and a test for its rules.
+5. Add its expected power and engine range to the marketplace C verify script, and a test for its rules.
 
 ---
 
@@ -207,8 +199,8 @@ webapp/
 templates/             # Jinja templates; _car_flags.html holds the badges every page uses
 scrapers/
   base_scraper.py      # the scraping engine: list pages, details, VIN reveal limits, API calls
-  otomoto/ olx/ autoplac/   # one file per model and portal
-  run_all.py run_olx.py run_autoplac.py   # run a target or the next models in rotation
+  <marketplace>/        # one file per model and marketplace
+  run_*.py             # run a target or the next models in rotation
 scripts/               # CEPiK fetch, plate detection, maintenance tools
 deploy/scrapers/       # VPS setup: Dockerfile, cron schedule, run and update scripts
 tests/                 # offline tests

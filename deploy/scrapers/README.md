@@ -1,11 +1,11 @@
 # Scrapers on the VPS
 
-The Otomoto, OLX and Autoplac scrapers run on the cyber_Folks VPS (178.250.47.196) and send
-listings to the app on Vercel, the same way the GitHub workflows did. GitHub's runners were
-being blocked (Autoplac: Cloudflare 403, Otomoto: VIN reveals 403); the VPS is not.
+The marketplace scrapers run on a VPS and send listings to the app on Vercel, the same way the
+GitHub workflows did. GitHub's runners were being blocked (marketplace C: Cloudflare 403,
+marketplace A: VIN reveals 403); the VPS is not.
 
-Besides the scrapes, `scripts/maintenance/reveal_pending_vins.py` runs an hour after each Otomoto
-scrape: it reveals VINs and plates that the scrapes left behind. Otomoto's bot protection watches
+Besides the scrapes, `scripts/maintenance/reveal_pending_vins.py` runs an hour after each marketplace A
+scrape: it reveals VINs and plates that the scrapes left behind. Its bot protection watches
 these reveals ("Show VIN", "Show plate"), so the scrapes and the job share one budget, kept in
 `/opt/sportscar-state/reveal_state.json`: a few per run, `REVEALS_PER_DAY` of each a day, nothing
 for 24 hours after an HTTP 403 (see the block above `VIN_REVEAL_DELAY_S` in
@@ -30,7 +30,7 @@ job per source runs at a time; a run that finds the previous one still going is 
 | `/opt/sportscar` | clone of this repo (public, cloned over https) |
 | `/opt/sportscar/logs/<source>.log` | output of each run; `update.log` for rebuilds. Rotated weekly |
 | `/opt/sportscar-secrets/scrapers.env` | `API_TOKEN=…`, `BASE_URL=https://…` (mode 600, root) |
-| `/opt/sportscar-secrets/otomoto_cookies.json` | logged-in Otomoto cookies (mode 600, owner uid 10001 = the container user) |
+| `/opt/sportscar-secrets/<marketplace A>_cookies.json` | logged-in marketplace A cookies (mode 600, owner uid 10001 = the container user) |
 | `/opt/sportscar-state` | the reveal budget shared by the scrapes and the reveal job (owner uid 10001) |
 
 ## Install (once)
@@ -38,20 +38,20 @@ job per source runs at a time; a run that finds the previous one still going is 
 ```bash
 git clone https://github.com/OGGEE61/sportscar-db.git /opt/sportscar
 install -d -m 700 /opt/sportscar-secrets
-# copy scrapers.env and otomoto_cookies.json in from the Mac (file to file, never through a chat), then:
+# copy scrapers.env and the cookie file in from the Mac (file to file, never through a chat), then:
 chmod 600 /opt/sportscar-secrets/*
-chown 10001 /opt/sportscar-secrets/otomoto_cookies.json
+chown 10001 /opt/sportscar-secrets/*_cookies.json
 install -d -o 10001 -m 700 /opt/sportscar-state
 /opt/sportscar/deploy/scrapers/update.sh --force          # first build, a few minutes
-/opt/sportscar/deploy/scrapers/run.sh otomoto scrapers/run_all.py m2_g87   # one test run
+/opt/sportscar/deploy/scrapers/run.sh <source> scrapers/run_all.py m2_g87   # one test run (sources: see crontab)
 install -m 644 /opt/sportscar/deploy/scrapers/crontab /etc/cron.d/sportscar-scrapers
 install -m 644 /opt/sportscar/deploy/scrapers/logrotate /etc/logrotate.d/sportscar
 ```
 
 ## Everyday
 
-- Logs: `tail -f /opt/sportscar/logs/otomoto.log`. Run results also appear in the app's run log, marked `[VPS]`.
-- Run something now: `/opt/sportscar/deploy/scrapers/run.sh otomoto scrapers/run_all.py <target>` (targets: see `scrapers/run_all.py`).
+- Logs: `tail -f /opt/sportscar/logs/<source>.log`. Run results also appear in the app's run log, marked `[VPS]`.
+- Run something now: `/opt/sportscar/deploy/scrapers/run.sh <source> scrapers/run_all.py <target>` (targets: see `scrapers/run_all.py`).
 - Update right after a merge: `/opt/sportscar/deploy/scrapers/update.sh`.
-- New Otomoto cookies: copy the file over `/opt/sportscar-secrets/otomoto_cookies.json` (keep owner 10001, mode 600). The next run uses it.
+- New marketplace A cookies: copy the file over the one in `/opt/sportscar-secrets/` (keep owner 10001, mode 600). The next run uses it.
 - Pause everything: `rm /etc/cron.d/sportscar-scrapers`; resume by installing it again.
