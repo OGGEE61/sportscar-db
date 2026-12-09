@@ -1,5 +1,15 @@
 import re
 
+# The version, not the route: a European car bought at a Japanese auction ("sprowadzony z Japonii")
+# is still European. The route is validation.import_country_from_text.
+JAPANESE_VERSION = ["jdm", "wersja japońska", "wersji japońskiej", "rynek japoński", "rynku japońskiego",
+                    "na rynek japoński", "japan spec", "japanese spec"]
+
+
+def _says(text, words):
+    return bool(re.search(r'\b(?:' + '|'.join(re.escape(w) for w in words) + r')\b', text))
+
+
 def resolve_market(vin: str, description: str, make: str = None) -> str:
     """
     Multi-stage market resolution system.
@@ -30,18 +40,18 @@ def resolve_market(vin: str, description: str, make: str = None) -> str:
             return "Japonia"
             
         # 2. VAG & Porsche ZZZ rule
-        # European VAG/Porsche cars use ZZZ as filler in positions 7-9. 
-        # North American cars use these positions for real data (check digit, etc.)
+        # VAG/Porsche cars outside North America use ZZZ as filler in positions 7-9; North American
+        # cars use them for real data (check digit, etc.). Japanese-market cars have ZZZ too, so an
+        # ad that names the Japanese version wins.
         if vin.startswith(("WAU", "TRU", "WP0", "WP1", "WVW", "WPO")):
             if "ZZZ" in vin:
-                return "Europa"
+                return "Japonia" if _says(desc_clean, JAPANESE_VERSION) else "Europa"
                 
     # ---------------------------------------------------------
     # STAGE 3: Description Keyword Matching
     # ---------------------------------------------------------
     def has_keyword(words):
-        pattern = r'\b(?:' + '|'.join(re.escape(w) for w in words) + r')\b'
-        return bool(re.search(pattern, desc_clean))
+        return _says(desc_clean, words)
 
     if has_keyword(["zatoka perska", "zatoki", "dubaj", "gcc", "middle east", "uae", "zea", "emiraty"]):
         return "Zatoka Perska"
@@ -52,10 +62,7 @@ def resolve_market(vin: str, description: str, make: str = None) -> str:
     if has_keyword(["kanady", "kanada", "z kanady", "kanadyjska"]):
         return "Kanada"
         
-    # The version, not the route: a European car bought at a Japanese auction ("sprowadzony z
-    # Japonii") is still European. The route is validation.import_country_from_text.
-    if has_keyword(["jdm", "wersja japońska", "wersji japońskiej", "rynek japoński", "rynku japońskiego",
-                    "na rynek japoński", "japan spec", "japanese spec"]):
+    if has_keyword(JAPANESE_VERSION):
         return "Japonia"
         
     if has_keyword(["szwajcarii", "szwajcaria", "ze szwajcarii"]):

@@ -44,6 +44,11 @@ class TestImportCountryFromText(unittest.TestCase):
         self.assertEqual(resolve_market(PORSCHE_EU, "Sprowadzony z Japonii"), "Europa")
         self.assertEqual(resolve_market(None, "Wersja JDM, prawostronna"), "Japonia")
 
+    def test_a_zzz_vin_does_not_make_a_european_version(self):
+        # Japanese-market VAG and Porsche cars carry ZZZ VINs too: the ad's word for the version wins
+        self.assertEqual(resolve_market("TRUZZZ8J5B1900541", "Samochód wyprodukowany na rynek japoński"), "Japonia")
+        self.assertEqual(resolve_market(PORSCHE_EU, "Polecam"), "Europa")
+
 
 class TestImportedFrom(unittest.TestCase):
     def setUp(self):
