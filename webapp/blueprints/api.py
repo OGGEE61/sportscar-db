@@ -13,7 +13,7 @@ from webapp.helpers import is_valid_first_registration_date, overseas_damaged_li
 from webapp.regions import CITY_TO_REGION
 from webapp.services.photos import save_photo
 from webapp.services.listings import _approve_listing, becomes_car_without_vin
-from webapp.services.plates import normalize_plate
+from webapp.services.plates import normalize_plate, settle_vin_status
 
 bp = Blueprint("api", __name__)
 
@@ -361,6 +361,7 @@ def api_reveal_result():
         if row["status"] == "approved" and row["vin"]:
             conn.execute("UPDATE vehicles SET registration_plate = ? "
                          "WHERE vin = ? AND COALESCE(registration_plate, '') = ''", (plate, row["vin"]))
+            settle_vin_status(conn, row["vin"])
         stored["plate"] = True
     conn.commit()
     conn.close()

@@ -43,6 +43,15 @@ def clear_plate(conn, vin, listing_id, plate):
         pass
 
 
+def settle_vin_status(conn, vin):
+    """A car is 'verified' only when CEPiK confirmed it: CEPiK answers for a VIN, a plate and a first
+    registration date together, so a report means all three belong to one car. A plate alone proves
+    nothing (it can be a foreign or trade plate, or the VIN of another car in the ad), so it no longer
+    verifies. A status set by hand stays."""
+    if conn.execute("SELECT 1 FROM cepik_reports WHERE vin = ?", (vin,)).fetchone():
+        conn.execute("UPDATE vehicles SET vin_status = 'verified' WHERE vin = ? AND vin_status = 'unverified'", (vin,))
+
+
 def approve_plate(conn, card_id, vin, listing_id, plate, tag="photo extracted"):
     """Mark a queue card approved and put its plate on the listing, vehicle and observations."""
     conn.execute("""
@@ -54,12 +63,8 @@ def approve_plate(conn, card_id, vin, listing_id, plate, tag="photo extracted"):
         conn.execute("UPDATE pending_listings SET registration_plate=? WHERE id=?", (plate, listing_id))
     if vin:
         conn.execute("UPDATE pending_listings SET registration_plate=? WHERE vin=?", (plate, vin))
-        conn.execute("""
-            UPDATE vehicles
-            SET registration_plate=?,
-                vin_status = CASE WHEN vin LIKE 'UNVERIFIED%' THEN 'placeholder' ELSE 'verified' END
-            WHERE vin=?
-        """, (plate, vin))
+        conn.execute("UPDATE vehicles SET registration_plate=? WHERE vin=?", (plate, vin))
+        settle_vin_status(conn, vin)
         conn.execute("UPDATE listing_observations SET registration_plate=? WHERE vin=?", (plate, vin))
         try:
             conn.execute("DELETE FROM tags WHERE vin=? AND tag IN ('missing plates', 'Missing plates')", (vin,))
@@ -72,12 +77,9 @@ def approve_plate(conn, card_id, vin, listing_id, plate, tag="photo extracted"):
 def restore_plate(conn, vin, plate):
     """Undo a "wrong plate" review: put the plate back wherever the car has none."""
     conn.execute("UPDATE pending_listings SET registration_plate=? WHERE vin=? AND (registration_plate IS NULL OR registration_plate='')", (plate, vin))
-    conn.execute("""
-        UPDATE vehicles
-        SET registration_plate=?,
-            vin_status = CASE WHEN vin LIKE 'UNVERIFIED%' THEN 'placeholder' ELSE 'verified' END
-        WHERE vin=? AND (registration_plate IS NULL OR registration_plate='')
-    """, (plate, vin))
+    conn.execute("UPDATE vehicles SET registration_plate=? WHERE vin=? AND (registration_plate IS NULL OR registration_plate='')",
+                 (plate, vin))
+    settle_vin_status(conn, vin)
     conn.execute("UPDATE listing_observations SET registration_plate=? WHERE vin=? AND (registration_plate IS NULL OR registration_plate='')", (plate, vin))
     try:
         conn.execute("DELETE FROM tags WHERE vin=? AND tag IN ('missing plates', 'Missing plates')", (vin,))

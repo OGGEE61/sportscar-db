@@ -713,23 +713,7 @@ def init_db():
         UPDATE vehicles SET updated_at = datetime('now') WHERE vin = NEW.vin;
     END""")
 
-    # ── Migration 16: a car that gets a plate becomes 'verified' ──────────────
-    # A car is 'verified' once it has a plate. Approving a listing set this only when it created
-    # the vehicle, so a car first approved from a listing without a plate stayed 'unverified'
-    # after a later listing (or ingest, CEPiK entry, placeholder resolution) added one. These
-    # triggers cover every path that writes a plate; changing only vin_status (by hand on the
-    # vehicle page) does not fire them.
-    for event, name in (("INSERT", "trg_vehicles_plate_verifies_ins"),
-                        ("UPDATE OF registration_plate", "trg_vehicles_plate_verifies_upd")):
-        db.execute(f"DROP TRIGGER IF EXISTS {name}")
-        db.execute(f"""
-        CREATE TRIGGER {name}
-        AFTER {event} ON vehicles
-        WHEN NEW.vin_status = 'unverified' AND COALESCE(NEW.registration_plate, '') <> ''
-             AND NEW.vin NOT LIKE 'UNVERIFIED%'
-        BEGIN
-            UPDATE vehicles SET vin_status = 'verified' WHERE vin = NEW.vin;
-        END""")
+    # ── Migration 16: a car that gets a plate becomes 'verified' (triggers dropped by migration 41) ──
     # Fix the cars already stuck, once: later runs must not undo a status set by hand
     if not db.execute("SELECT 1 FROM schema_migrations WHERE version = 16").fetchone():
         db.execute("""
@@ -1122,6 +1106,13 @@ def init_db():
     db.execute("CREATE INDEX IF NOT EXISTS idx_vehicles_unchecked_import ON vehicles(imported_from) WHERE data_checked_at IS NULL")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(40,'imported_from')")
 
+    # ── Migration 41: a plate alone no longer makes a car 'verified' ──────────
+    # Migration 16's triggers did. A foreign or trade plate, or the VIN of another car in the ad, made
+    # unchecked cars "verified". Now only a CEPiK report does (webapp.services.plates.settle_vin_status).
+    db.execute("DROP TRIGGER IF EXISTS trg_vehicles_plate_verifies_ins")
+    db.execute("DROP TRIGGER IF EXISTS trg_vehicles_plate_verifies_upd")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(41,'verified_needs_more_than_a_plate')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()
@@ -1162,8 +1153,9 @@ def resolve_placeholder(old_vin: str, new_vin: str,
         new_existed = db.execute("SELECT 1 FROM vehicles WHERE vin=?", (new_vin,)).fetchone() is not None
         db.execute(f"""
             INSERT OR IGNORE INTO vehicles (vin, vin_status, source_method, {', '.join(cols)})
-            VALUES (?, 'unverified', ?, {', '.join('?' * len(cols))})
-        """, (new_vin, source_method, *[row[c] for c in cols]))
+            VALUES (?, ?, ?, {', '.join('?' * len(cols))})
+        """, (new_vin, "placeholder" if is_placeholder_vin(new_vin) else "unverified",
+              source_method, *[row[c] for c in cols]))
         # If the real VIN already existed, fill its gaps from the placeholder
         fill = [c for c in cols if c not in ("created_at",)]
         if fill:
@@ -1197,6 +1189,8 @@ def resolve_placeholder(old_vin: str, new_vin: str,
             INSERT INTO vin_correction_log(old_vin,new_vin,reason,corrected_by,source_method)
             VALUES(?,?,?,?,?)
         """, (old_vin, new_vin, reason, corrected_by, source_method))
+        from webapp.services.plates import settle_vin_status    # the new VIN may have a CEPiK report
+        settle_vin_status(db, new_vin)
         db.commit()
     finally:
         if conn is None:
