@@ -4,11 +4,8 @@ import re
 from collections import defaultdict
 from itertools import chain, zip_longest
 
-from validation import NOT_IMPORTED, is_valid_first_registration_date, vin_check_digit_ok
+from validation import NOT_IMPORTED, is_valid_first_registration_date
 from webapp.services.plate_rules import plate_candidates, plate_kind
-
-# A plate on this many cars is a dealer's (trade plate): it says nothing about any of them
-DEALER_PLATE_CARS = 3
 
 # Lookups CEPiK may get for one card: its likeliest plate and date pairs
 MAX_LOOKUPS_PER_CARD = 6
@@ -46,23 +43,13 @@ def clear_plate(conn, vin, listing_id, plate):
         pass
 
 
-def settle_vin_status(conn, vin, demote=False):
-    """Make a car 'verified' when its VIN is backed up: a CEPiK report on it, or a Polish plate that is
-    not a dealer's together with a VIN that passes the check digit (where it has one). A plate alone
-    is not enough: a foreign plate, a trade plate or a mistyped VIN made cars "verified" that nobody
-    had checked. `demote`: also take 'verified' back from a car that is not backed up (when its plate
-    just changed); otherwise a status set by hand stays. A placeholder never gets here."""
-    car = conn.execute("SELECT vin, vin_status, registration_plate FROM vehicles WHERE vin = ?", (vin,)).fetchone()
-    if not car or car["vin_status"] == "placeholder" or vin.startswith(("UNVERIFIED", "PLH")):
-        return
-    plate = normalize_plate(car["registration_plate"])
-    backed = bool(conn.execute("SELECT 1 FROM cepik_reports WHERE vin = ?", (vin,)).fetchone())
-    if not backed and plate and plate_kind(plate) and vin_check_digit_ok(vin):
-        backed = conn.execute(f"SELECT COUNT(*) FROM vehicles WHERE {_STORED_PLATE} = ?", (plate,)).fetchone()[0] < DEALER_PLATE_CARS
-    if backed and car["vin_status"] == "unverified":
-        conn.execute("UPDATE vehicles SET vin_status = 'verified' WHERE vin = ?", (vin,))
-    elif not backed and demote and car["vin_status"] == "verified":
-        conn.execute("UPDATE vehicles SET vin_status = 'unverified' WHERE vin = ?", (vin,))
+def settle_vin_status(conn, vin):
+    """A car is 'verified' only when CEPiK confirmed it: CEPiK answers for a VIN, a plate and a first
+    registration date together, so a report means all three belong to one car. A plate alone proves
+    nothing (it can be a foreign or trade plate, or the VIN of another car in the ad), so it no longer
+    verifies. A status set by hand stays."""
+    if conn.execute("SELECT 1 FROM cepik_reports WHERE vin = ?", (vin,)).fetchone():
+        conn.execute("UPDATE vehicles SET vin_status = 'verified' WHERE vin = ? AND vin_status = 'unverified'", (vin,))
 
 
 def approve_plate(conn, card_id, vin, listing_id, plate, tag="photo extracted"):
@@ -77,7 +64,7 @@ def approve_plate(conn, card_id, vin, listing_id, plate, tag="photo extracted"):
     if vin:
         conn.execute("UPDATE pending_listings SET registration_plate=? WHERE vin=?", (plate, vin))
         conn.execute("UPDATE vehicles SET registration_plate=? WHERE vin=?", (plate, vin))
-        settle_vin_status(conn, vin, demote=True)
+        settle_vin_status(conn, vin)
         conn.execute("UPDATE listing_observations SET registration_plate=? WHERE vin=?", (plate, vin))
         try:
             conn.execute("DELETE FROM tags WHERE vin=? AND tag IN ('missing plates', 'Missing plates')", (vin,))

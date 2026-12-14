@@ -1107,9 +1107,8 @@ def init_db():
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(40,'imported_from')")
 
     # ── Migration 41: a plate alone no longer makes a car 'verified' ──────────
-    # Migration 16's triggers did. A foreign or trade plate, or a mistyped VIN, made unchecked cars
-    # "verified". The status is settled in code now (webapp.services.plates.settle_vin_status): a CEPiK
-    # report, or a Polish non-dealer plate and a VIN that passes its check digit.
+    # Migration 16's triggers did. A foreign or trade plate, or the VIN of another car in the ad, made
+    # unchecked cars "verified". Now only a CEPiK report does (webapp.services.plates.settle_vin_status).
     db.execute("DROP TRIGGER IF EXISTS trg_vehicles_plate_verifies_ins")
     db.execute("DROP TRIGGER IF EXISTS trg_vehicles_plate_verifies_upd")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(41,'verified_needs_more_than_a_plate')")
@@ -1190,7 +1189,7 @@ def resolve_placeholder(old_vin: str, new_vin: str,
             INSERT INTO vin_correction_log(old_vin,new_vin,reason,corrected_by,source_method)
             VALUES(?,?,?,?,?)
         """, (old_vin, new_vin, reason, corrected_by, source_method))
-        from webapp.services.plates import settle_vin_status    # the new VIN may be backed up by its plate
+        from webapp.services.plates import settle_vin_status    # the new VIN may have a CEPiK report
         settle_vin_status(db, new_vin)
         db.commit()
     finally:

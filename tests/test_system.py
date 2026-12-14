@@ -190,12 +190,12 @@ class TestSportsCarDB(unittest.TestCase):
         conn.close()
         return row["vin_status"], row["registration_plate"]
 
-    def test_plate_from_a_later_listing_verifies_the_car(self):
-        """First listing has no plate, the second one does: the car ends up verified."""
+    def test_plate_from_a_later_listing_does_not_verify_the_car(self):
+        """First listing has no plate, the second one does: the car gets the plate, and stays unverified (only CEPiK verifies)."""
         self._approve("olx", "rsq3-olx")
         self.assertEqual(self._vin_status(), ("unverified", None))
         self._approve("autoplac", "rsq3-autoplac", plate="SD3097N")
-        self.assertEqual(self._vin_status(), ("verified", "SD3097N"))
+        self.assertEqual(self._vin_status(), ("unverified", "SD3097N"))
 
     def test_status_set_by_hand_is_kept(self):
         self._approve("autoplac", "rsq3-autoplac", plate="SD3097N")

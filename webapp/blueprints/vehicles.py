@@ -718,7 +718,7 @@ def update_vehicle_details(vin):
             request.form.get("first_registration_date") or None,
             vin
         ))
-        settle_vin_status(conn, vin, demote=True)
+        settle_vin_status(conn, vin)
         conn.commit()
     except Exception as e:
         print("Error updating vehicle:", e)

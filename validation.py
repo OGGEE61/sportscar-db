@@ -77,25 +77,6 @@ def is_plausible_vin(vin: str) -> bool:
     return True
 
 
-_CHECK_WEIGHTS = (8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2)
-_TRANSLITERATION = {**dict(zip("ABCDEFGH", range(1, 9))), **dict(zip("JKLMN", range(1, 6))), "P": 7, "R": 9,
-                    **dict(zip("STUVWXYZ", range(2, 10)))}
-
-
-def vin_check_digit_ok(vin: str) -> bool:
-    """False for a VIN of the Americas (first character 1-5) whose check digit (9th character) does not
-    fit the rest: a typo, because those VINs must carry a valid one. Any other VIN has no mandated
-    check digit, so it passes. Only a signal for a person to look: not used to reject a VIN."""
-    vin = (vin or "").upper()
-    if len(vin) != 17 or vin[0] not in "12345":
-        return True
-    try:
-        total = sum((int(c) if c.isdigit() else _TRANSLITERATION[c]) * w for c, w in zip(vin, _CHECK_WEIGHTS))
-    except KeyError:
-        return False
-    return vin[8] == ("X" if total % 11 == 10 else str(total % 11))
-
-
 # The manufacturer codes (WMI, the VIN's first characters) of each make the scrapers collect. A VIN
 # whose code belongs to another of these makes is not the car's own (a Porsche 911 VIN in an Audi R8
 # ad): it would link the ad to another car. Codes not listed here say nothing either way.
