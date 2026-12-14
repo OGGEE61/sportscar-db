@@ -2,7 +2,7 @@ from db import is_placeholder_vin, make_placeholder_vin
 from webapp.helpers import is_valid_registration_plate, safe_float, safe_int
 from webapp.regions import CITY_TO_REGION
 from webapp.model_catalog import assign_model_id
-from webapp.services.plates import normalize_plate
+from webapp.services.plates import normalize_plate, settle_vin_status
 from validation import import_country_from_text, is_plausible_vin, north_american_equipment, vin_fits_make
 def infer_vehicle_specs(make, model, variant="", raw_title=""):
     """Infer known model specs for performance cars if fields are empty."""
@@ -234,12 +234,8 @@ def _approve_listing(conn, listing, overrides=None, fetch_ad=True):
         best_region = _enrich_location_with_nominatim(loc_city)
         if best_region: loc_region = best_region
 
-    if vin.startswith("UNVERIFIED"):
-        initial_status = "placeholder"
-    elif final_reg_plate:
-        initial_status = "verified"
-    else:
-        initial_status = "unverified"
+    # "verified" is settled below, once the car and its plate are stored (settle_vin_status)
+    initial_status = "placeholder" if vin.startswith("UNVERIFIED") else "unverified"
 
     # Equipment only North American cars have: a hint for the Weryfikacja page, kept until a newer ad shows another
     hint_market, hint_reasons = north_american_equipment(listing.get("raw_description"))
@@ -317,6 +313,8 @@ def _approve_listing(conn, listing, overrides=None, fetch_ad=True):
         listing["scraped_at"],
         imported_from,
     ))
+
+    settle_vin_status(conn, vin)
 
     conn.execute("""
         INSERT INTO listing_observations

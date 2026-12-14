@@ -4,7 +4,7 @@ import re
 from flask import Blueprint, jsonify, redirect, render_template, request, url_for
 from db import get_db
 from validation import is_valid_first_registration_date, is_valid_registration_plate
-from webapp.services.plates import normalize_plate
+from webapp.services.plates import normalize_plate, settle_vin_status
 
 bp = Blueprint("cepik", __name__)
 
@@ -250,6 +250,7 @@ def api_cepik_fix_vin(vin):
     cur = conn.execute(
         "UPDATE vehicles SET registration_plate=?, first_registration_date=?, updated_at=datetime('now') WHERE vin=?",
         (plate, first_reg, vin))
+    settle_vin_status(conn, vin)
     conn.commit()
     conn.close()
     if cur.rowcount == 0:

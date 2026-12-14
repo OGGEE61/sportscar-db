@@ -406,6 +406,9 @@ def save_cepik_report(report: Dict[str, Any], conn) -> bool:
         odometer_rollback, rollback_diff_km, major_damage(report["events_json"])
     ))
 
+    from webapp.services.plates import settle_vin_status
+    settle_vin_status(conn, vin)    # a CEPiK report backs the VIN up
+
     # Tag a valid OC and SKP when there are no issues
     if report["has_current_oc"] and (report["tech_inspection_status"] or "").lower() == "aktualne" and not odometer_rollback and not report["is_stolen"]:
         try:
