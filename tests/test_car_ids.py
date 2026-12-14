@@ -114,6 +114,14 @@ class TestNumbering(CarIdCase):
         db.resolve_placeholder("UNVERIFIED-OTOMOTO-5", "UNVERIFIED-OTOMOTO-6")  # still none: keeps -2
         self.assertEqual(self.ids(), {"UNVERIFIED-OTOMOTO-6": -2})
 
+    def test_a_fake_vin_makes_a_placeholder_status_a_real_one_unverified(self):
+        self.add(OLD)
+        status = lambda v: db.get_db().execute("SELECT vin_status FROM vehicles WHERE vin=?", (v,)).fetchone()[0]
+        db.resolve_placeholder(OLD, "UNVERIFIED-OTOMOTO-7", reason="fake VIN")
+        self.assertEqual(status("UNVERIFIED-OTOMOTO-7"), "placeholder")
+        db.resolve_placeholder("UNVERIFIED-OTOMOTO-7", NEW)
+        self.assertEqual(status(NEW), "unverified")
+
     def test_an_id_is_never_given_twice(self):
         self.add(OLD)
         self.add(NEW)

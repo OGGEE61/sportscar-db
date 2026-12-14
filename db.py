@@ -1162,8 +1162,9 @@ def resolve_placeholder(old_vin: str, new_vin: str,
         new_existed = db.execute("SELECT 1 FROM vehicles WHERE vin=?", (new_vin,)).fetchone() is not None
         db.execute(f"""
             INSERT OR IGNORE INTO vehicles (vin, vin_status, source_method, {', '.join(cols)})
-            VALUES (?, 'unverified', ?, {', '.join('?' * len(cols))})
-        """, (new_vin, source_method, *[row[c] for c in cols]))
+            VALUES (?, ?, ?, {', '.join('?' * len(cols))})
+        """, (new_vin, "placeholder" if is_placeholder_vin(new_vin) else "unverified",
+              source_method, *[row[c] for c in cols]))
         # If the real VIN already existed, fill its gaps from the placeholder
         fill = [c for c in cols if c not in ("created_at",)]
         if fill:
