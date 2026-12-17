@@ -28,15 +28,18 @@ from autoplac.bmw_m2_f87 import CONFIG as M2_F87_AUTOPLAC
 from autoplac.bmw_m2_g87 import CONFIG as M2_G87_AUTOPLAC
 from autoplac.bmw_m3_f80 import CONFIG as M3_F80_AUTOPLAC
 from autoplac.bmw_m3_e46 import CONFIG as M3_E46_AUTOPLAC
+from autoplac.bmw_m3_e36 import CONFIG as M3_E36_AUTOPLAC
 from autoplac.bmw_m4_f82 import CONFIG as M4_F82_AUTOPLAC
 from autoplac.bmw_1m_e82 import CONFIG as ONE_M_E82_AUTOPLAC
 from autoplac.bmw_135i_e82 import CONFIG as I135_E82_AUTOPLAC
 from autoplac.bmw_m5_e39 import CONFIG as M5_E39_AUTOPLAC
+from autoplac.bmw_m5_e34 import CONFIG as M5_E34_AUTOPLAC
 from autoplac.bmw_m5_f10 import CONFIG as M5_F10_AUTOPLAC
 from autoplac.bmw_m5_f90 import CONFIG as M5_F90_AUTOPLAC
 from autoplac.bmw_m340i_g20 import CONFIG as M340I_AUTOPLAC
 from autoplac.bmw_m440i_g22 import CONFIG as M440I_AUTOPLAC
 from autoplac.bmw_m140i_f20 import CONFIG as M140I_AUTOPLAC
+from autoplac.bmw_m240i import CONFIG as M240I_AUTOPLAC
 from autoplac.bmw_z3_m_coupe import CONFIG as Z3_M_AUTOPLAC
 from autoplac.bmw_alpina import CONFIG as ALPINA_AUTOPLAC
 
@@ -54,6 +57,7 @@ from autoplac.mercedes_e63_w211 import CONFIG as E63_W211_AUTOPLAC
 from autoplac.mercedes_e63_w212 import CONFIG as E63_W212_AUTOPLAC
 from autoplac.mercedes_s_w140 import CONFIG as S_W140_AUTOPLAC
 from autoplac.mercedes_e_w124 import CONFIG as E_W124_AUTOPLAC
+from autoplac.mercedes_190_w201 import CONFIG as W201_AUTOPLAC
 from autoplac.mercedes_g_w463 import CONFIG as G_W463_AUTOPLAC
 
 from autoplac.audi_rs3_8v import CONFIG as RS3_8V_AUTOPLAC
@@ -81,15 +85,18 @@ BMW_FLEET = [
     M2_G87_AUTOPLAC,
     M3_F80_AUTOPLAC,
     M3_E46_AUTOPLAC,
+    M3_E36_AUTOPLAC,
     M4_F82_AUTOPLAC,
     ONE_M_E82_AUTOPLAC,
     I135_E82_AUTOPLAC,
     M5_E39_AUTOPLAC,
+    M5_E34_AUTOPLAC,
     M5_F10_AUTOPLAC,
     M5_F90_AUTOPLAC,
     M340I_AUTOPLAC,
     M440I_AUTOPLAC,
     M140I_AUTOPLAC,
+    M240I_AUTOPLAC,
     Z3_M_AUTOPLAC,
     ALPINA_AUTOPLAC,
 ]
@@ -109,6 +116,7 @@ MERCEDES_FLEET = [
     E63_W212_AUTOPLAC,
     S_W140_AUTOPLAC,
     E_W124_AUTOPLAC,
+    W201_AUTOPLAC,
     G_W463_AUTOPLAC,
 ]
 
@@ -144,19 +152,22 @@ SCRAPER_MAP = {
     "m2":       [M2_F87_AUTOPLAC, M2_G87_AUTOPLAC],
     "m2_f87":   [M2_F87_AUTOPLAC],
     "m2_g87":   [M2_G87_AUTOPLAC],
-    "m3":       [M3_F80_AUTOPLAC, M3_E46_AUTOPLAC],
+    "m3":       [M3_F80_AUTOPLAC, M3_E46_AUTOPLAC, M3_E36_AUTOPLAC],
     "m3_f80":   [M3_F80_AUTOPLAC],
     "m3_e46":   [M3_E46_AUTOPLAC],
+    "m3_e36":   [M3_E36_AUTOPLAC],
     "m4":       [M4_F82_AUTOPLAC],
     "1m":       [ONE_M_E82_AUTOPLAC],
     "135i":     [I135_E82_AUTOPLAC],
-    "m5":       [M5_E39_AUTOPLAC, M5_F10_AUTOPLAC, M5_F90_AUTOPLAC],
+    "m5":       [M5_E34_AUTOPLAC, M5_E39_AUTOPLAC, M5_F10_AUTOPLAC, M5_F90_AUTOPLAC],
     "m5_f90":   [M5_F90_AUTOPLAC],
     "m340i":    [M340I_AUTOPLAC],
     "m440i":    [M440I_AUTOPLAC],
     "m140i":    [M140I_AUTOPLAC],
+    "m240i":    [M240I_AUTOPLAC],
     "m5_f10":   [M5_F10_AUTOPLAC],
     "m5_e39":   [M5_E39_AUTOPLAC],
+    "m5_e34":   [M5_E34_AUTOPLAC],
     "z3_m":     [Z3_M_AUTOPLAC],
     "alpina":   [ALPINA_AUTOPLAC],
     "bmw":      BMW_FLEET,
@@ -175,6 +186,8 @@ SCRAPER_MAP = {
     "e63_w212": [E63_W212_AUTOPLAC],
     "w140":     [S_W140_AUTOPLAC],
     "w124":     [E_W124_AUTOPLAC],
+    "w201":     [W201_AUTOPLAC],
+    "190":      [W201_AUTOPLAC],
     "g_w463":   [G_W463_AUTOPLAC],
     "mercedes": MERCEDES_FLEET,
     "rs3":      [RS3_8V_AUTOPLAC],

@@ -53,15 +53,18 @@ from toyota_gr_yaris      import CONFIG    as GR_YARIS
 from bmw_alpina           import CONFIG    as ALPINA
 
 from bmw_m3_e46           import CONFIG    as M3_E46
+from bmw_m3_e36           import CONFIG    as M3_E36
 from bmw_1m_e82           import CONFIG    as M1_E82
 from bmw_135i_e82         import CONFIG    as BMW_135I
 from bmw_z3_m_coupe       import CONFIG    as Z3_M
 from bmw_m5_e39           import CONFIG    as M5_E39
+from bmw_m5_e34           import CONFIG    as M5_E34
 from bmw_m5_f10           import CONFIG    as M5_F10
 from bmw_m5_f90           import CONFIG    as M5_F90
 from bmw_m340i_g20        import CONFIG    as M340I
 from bmw_m440i_g22        import CONFIG    as M440I
 from bmw_m140i_f20        import CONFIG    as M140I
+from bmw_m240i            import CONFIG    as M240I
 
 from audi_r8_v8           import CONFIG    as R8_V8
 from audi_r8_v10          import CONFIG    as R8_V10
@@ -82,6 +85,7 @@ from mercedes_e63_w211    import CONFIG    as E63_W211
 from mercedes_e63_w212    import CONFIG    as E63_W212
 from mercedes_s_w140      import CONFIG    as S_W140
 from mercedes_e_w124      import CONFIG    as E_W124
+from mercedes_190_w201    import CONFIG    as W201
 from mercedes_g_w463      import CONFIG    as G_W463
 from audi_rsq3_8u         import CONFIG    as RSQ3_8U
 from audi_rsq3_f3         import CONFIG    as RSQ3_F3
@@ -94,12 +98,12 @@ ALL_FLEET = [
     CAYMAN_GT4,
     GR_YARIS,
     ALPINA,
-    M3_E46, M1_E82, BMW_135I, Z3_M, M5_E39,
+    M3_E46, M3_E36, M1_E82, BMW_135I, Z3_M, M5_E39, M5_E34,
     R8_V8, R8_V10,
     A45, GLA45, G55, S55, SL55, CL55,
     CAYMAN_987, CAYMAN_981, CAYMAN_718, MACAN_G1,
     S2000,
-    M5_F10, M5_F90, M340I, M440I, M140I, E63_W211, E63_W212, S_W140, E_W124, G_W463, RSQ3_8U, RSQ3_F3,
+    M5_F10, M5_F90, M340I, M440I, M140I, M240I, E63_W211, E63_W212, S_W140, E_W124, W201, G_W463, RSQ3_8U, RSQ3_F3,
 ]
 
 # Dynamically distribute 3 runs per week for every scraper across the 7 days
@@ -122,16 +126,19 @@ SCRAPER_MAP = {
     "m2_f87": [M2_F87],
     "m2_g87": [M2_G87],
     "m2": [M2_F87, M2_G87],
-    "m3": [M3, M3_E46],
+    "m3": [M3, M3_E46, M3_E36],
     "m3_e46": [M3_E46],
+    "m3_e36": [M3_E36],
     "m4": [M4],
-    "m5": [M5_E39, M5_F10, M5_F90],
+    "m5": [M5_E34, M5_E39, M5_F10, M5_F90],
     "m5_f90": [M5_F90],
     "m340i": [M340I],
     "m440i": [M440I],
     "m140i": [M140I],
+    "m240i": [M240I],
     "m5_f10": [M5_F10],
     "m5_e39": [M5_E39],
+    "m5_e34": [M5_E34],
     "1m": [M1_E82],
     "135i": [BMW_135I],
     "z3_m": [Z3_M],
@@ -157,6 +164,8 @@ SCRAPER_MAP = {
     "e63_w212": [E63_W212],
     "w140": [S_W140],
     "w124": [E_W124],
+    "w201": [W201],
+    "190": [W201],
     "g_w463": [G_W463],
     "rsq3": [RSQ3_8U, RSQ3_F3],
     "rsq3_8u": [RSQ3_8U],

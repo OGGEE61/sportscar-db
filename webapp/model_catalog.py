@@ -127,6 +127,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND v.model = 'M3' AND (v.variant LIKE '%E46%' OR (v.year >= 2000 AND v.year <= 2006))"
     },
     {
+        "id": "bmw_m3_e36",
+        "name": "BMW M3 (E36)",
+        "make": "BMW",
+        "model": "M3",
+        "variant": "E36 M3",
+        "years": "1992–1999",
+        "engine": "3.0 / 3.2L R6 S50 · 240-321 HP · RWD",
+        "where": "v.make = 'BMW' AND v.variant = 'E36 M3'"
+    },
+    {
         "id": "m3_f80",
         "name": "BMW M3 (F80)",
         "make": "BMW",
@@ -350,6 +360,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'Toyota' AND (v.model = 'GR Yaris' OR (v.model = 'Yaris' AND (v.variant LIKE '%GR%' OR v.power_hp >= 250)))"
     },
     {
+        "id": "bmw_m5_e34",
+        "name": "BMW M5 (E34)",
+        "make": "BMW",
+        "model": "M5",
+        "variant": "E34 M5",
+        "years": "1988–1995",
+        "engine": "3.6 / 3.8L R6 S38 · 310-340 HP · RWD",
+        "where": "v.make = 'BMW' AND v.variant = 'E34 M5'"
+    },
+    {
         "id": "m5_f10",
         "name": "BMW M5 (F10)",
         "make": "BMW",
@@ -400,6 +420,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND v.variant = 'M140i F20'"
     },
     {
+        "id": "m240i",
+        "name": "BMW M240i (F22 / F23 / G42)",
+        "make": "BMW",
+        "model": "Seria 2",
+        "variant": "M240i",
+        "years": "2016–",
+        "engine": "3.0L R6 Turbo B58 · 340-374 HP · RWD / xDrive",
+        "where": "v.make = 'BMW' AND v.variant = 'M240i'"
+    },
+    {
         "id": "e63_w211",
         "name": "Mercedes E63 AMG (W211)",
         "make": "Mercedes-Benz",
@@ -430,8 +460,18 @@ STANDARD_MODELS = [
         "where": "v.make = 'Mercedes-Benz' AND v.variant = 'W140'"
     },
     {
+        "id": "w201_cosworth",
+        "name": "Mercedes 190 E 2.3-16 / 2.5-16 Cosworth (W201, Evo I / II)",
+        "make": "Mercedes-Benz",
+        "model": "190",
+        "variant": "W201 Cosworth",
+        "years": "1984–1993",
+        "engine": "2.3 / 2.5L Cosworth 16V R4 · 185-235 HP · RWD",
+        "where": "v.make = 'Mercedes-Benz' AND v.variant = 'W201 Cosworth'"
+    },
+    {
         "id": "e_w124",
-        "name": "Mercedes W124 (3.0 diesel, benzyna od 320)",
+        "name": "Mercedes W124 (3.0 diesel, 300E-24, benzyna od 320)",
         "make": "Mercedes-Benz",
         "model": "Klasa E",
         "variant": "W124",

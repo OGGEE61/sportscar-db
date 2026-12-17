@@ -985,35 +985,48 @@ class TestX3Schedule(unittest.TestCase):
 
 
 class TestAlpinaValidator(unittest.TestCase):
-    def validators(self):
-        from otomoto.bmw_alpina import validate_genuine_alpina as otomoto
-        from olx.bmw_alpina import validate_genuine_alpina as olx
-        return otomoto, olx
+    """Every Alpina is collected but the large ones and the 2.0 diesel; the VIN counts as for any other car."""
 
-    def check(self, expected, **detail):
-        for validate in self.validators():
+    def validators(self):
+        from otomoto.bmw_alpina import CONFIG as otomoto
+        from olx.bmw_alpina import CONFIG as olx
+        from autoplac.bmw_alpina import CONFIG as autoplac
+        return otomoto.validator, olx.validator, autoplac.validator
+
+    def check(self, expected, validators=None, **detail):
+        for validate in validators or self.validators():
             self.assertEqual(validate(detail), expected, detail)
 
     def test_wap_vin_is_kept(self):
         self.check(True, vin="WAPB350009HE12845", title="BMW-ALPINA B5", power_hp=500)
 
-    def test_powerful_bmw_vin_goes_to_review(self):
+    def test_bmw_vin_is_kept(self):
+        # Older and US Alpinas carry BMW VINs
         self.check(True, vin="WBA6D6C58JG745657", title="BMW-ALPINA B6", power_hp=600)
+        self.check(True, vin="WBA6D6C58JG745657", title="BMW-ALPINA B6")
         self.check(True, vin="WBAGX0C17PCK98406", title="Alpina B8", power_hp=621)
+        self.check(True, vin="WBA3K91090F913330", title="BMW Seria 3 Alpina B3", power_hp=190)
 
-    def test_ordinary_bmw_vin_is_rejected(self):
-        self.check(False, vin="WBA6B4C57FD986132", title="BMW Alpina 650i", power_hp=445)
-        self.check(False, vin="WBA3K91090F913330", title="BMW Seria 3 Alpina", power_hp=190)
-        self.check(False, vin="WBA6D6C58JG745657", title="BMW-ALPINA B6")
+    def test_no_vin_is_kept(self):
+        self.check(True, vin=None, title="BMW-ALPINA B5", power_hp=500)
 
-    def test_other_makers_at_any_power_are_rejected(self):
-        self.check(False, vin="5UX43EM06S9W63847", title="Alpina XB", power_hp=631)
-
-    def test_no_vin_is_still_rejected(self):
-        self.check(False, vin=None, title="BMW-ALPINA B5", power_hp=500)
-
-    def test_large_models_are_still_rejected(self):
+    def test_large_models_are_rejected(self):
         self.check(False, vin="WBA7F2C5XJG856240", title="BMW Seria 7 Alpina", power_hp=600)
+        self.check(False, vin="WAPB7500009HE1284", title="Alpina B7 Bi-Turbo", power_hp=608)
+        self.check(False, vin="5UX43EM06S9W63847", title="Alpina XB", power_hp=631)
+        self.check(False, vin="WAPXB700009HE1284", title="Alpina XB7", power_hp=631)
+        self.check(False, vin="WAPXD700009HE1284", title="Alpina XD7")
+
+    def test_the_2_0_diesel_is_rejected(self):
+        self.check(False, vin="WAPD3200009HE1284", title="Alpina D3 2.0d", fuel_type="diesel", engine_cc=1995, power_hp=214)
+        self.check(True, vin="WAPD3350009HE1284", title="Alpina D3 Bi-Turbo", fuel_type="diesel", engine_cc=2993, power_hp=350)
+
+    def test_wheels_and_parts_are_rejected_on_the_sites_that_search_the_whole_market(self):
+        from olx.bmw_alpina import CONFIG as olx
+        from autoplac.bmw_alpina import CONFIG as autoplac
+        self.check(False, validators=(olx.validator, autoplac.validator), vin="WBA3K91090F913330", title="BMW 330d felgi Alpina 19", power_hp=245)
+        self.check(False, validators=(olx.validator, autoplac.validator), vin=None, title="Zderzak BMW Alpina")
+        self.check(True, validators=(olx.validator, autoplac.validator), vin="WAPB350009HE12845", title="Alpina B5 felgi Alpina Classic")
 
 
 class TestPlateReject(CepikCarMixin, ScrapingTestCase):
@@ -1536,14 +1549,75 @@ class TestNewModelRules(unittest.TestCase):
         self.assertFalse(CONFIG.validator({"year": 2016, "mileage_km": 80000, "fuel_type": "petrol",
                                            "title": "BMW M135i xDrive"}))
 
+    def test_190_keeps_the_cosworth_16_valve_cars(self):
+        from otomoto.mercedes_190_w201 import CONFIG
+        from olx.mercedes_190_w201 import CONFIG as OLX
+        from autoplac.mercedes_190_w201 import CONFIG as AUTOPLAC
+        ok = lambda cfg, **d: cfg.validator({"year": 1990, **d})
+        for cfg in (CONFIG, OLX, AUTOPLAC):
+            self.assertEqual((cfg.model, cfg.variant, cfg.model_id), ("190", "W201 Cosworth", "w201_cosworth"))
+            self.assertTrue(ok(cfg, fuel_type="petrol", engine_cc=2299, power_hp=185))    # 2.3-16
+            self.assertTrue(ok(cfg, fuel_type="petrol", engine_cc=2463, power_hp=204))    # 2.5-16
+            self.assertTrue(ok(cfg, fuel_type="petrol", engine_cc=2463, power_hp=235))    # Evo II
+            self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2299, power_hp=136))   # the 8-valve 2.3
+            self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2597, power_hp=166))   # 2.6
+            self.assertFalse(ok(cfg, fuel_type="diesel", engine_cc=2497, power_hp=122))   # 190 D 2.5
+            self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=1997, power_hp=122))   # 2.0
+            self.assertTrue(ok(cfg, title="Mercedes 190E 2.5-16 Evolution II"))          # no power: the title says
+            self.assertFalse(ok(cfg, title="Mercedes 190E 2.0"))
+            self.assertFalse(ok(cfg, vin="WDB2020341F000001", engine_cc=2299, power_hp=185))   # a C-Class VIN
+        self.assertTrue(OLX.list_url.startswith("https://www.olx.pl/motoryzacja/samochody/mercedes-benz/q-190/?"))
+        self.assertIn("/mercedes-benz/190?", AUTOPLAC.list_url)
+
+    def test_e36_m3_and_e34_m5_keep_their_years_and_power(self):
+        from otomoto.bmw_m3_e36 import CONFIG as M3
+        from otomoto.bmw_m5_e34 import CONFIG as M5
+        from olx.bmw_m3_e36 import CONFIG as M3_OLX
+        from olx.bmw_m5_e34 import CONFIG as M5_OLX
+        from autoplac.bmw_m3_e36 import CONFIG as M3_AUTOPLAC
+        from autoplac.bmw_m5_e34 import CONFIG as M5_AUTOPLAC
+        for cfg in (M3, M3_OLX, M3_AUTOPLAC):
+            self.assertEqual((cfg.model, cfg.variant, cfg.model_id), ("M3", "E36 M3", "bmw_m3_e36"))
+            self.assertTrue(cfg.validator({"year": 1996, "power_hp": 321}))
+            self.assertTrue(cfg.validator({"year": 1996, "power_hp": 240}))     # the US-spec M3
+            self.assertTrue(cfg.validator({"year": 1996}))
+            self.assertFalse(cfg.validator({"year": 1996, "power_hp": 150}))    # a 3-Series filed under M3
+        for cfg in (M5, M5_OLX, M5_AUTOPLAC):
+            self.assertEqual((cfg.model, cfg.variant, cfg.model_id), ("M5", "E34 M5", "bmw_m5_e34"))
+            self.assertTrue(cfg.validator({"year": 1992, "power_hp": 340}))
+            self.assertTrue(cfg.validator({"year": 1992, "power_hp": 315}))
+            self.assertFalse(cfg.validator({"year": 1988, "power_hp": 286}))    # the E28 M5
+        # Each generation has its own years in the search, so no one marks another's ads sold
+        self.assertIn("year%3Afrom%5D=1992", M3.list_url)
+        self.assertIn("year%3Ato%5D=1999", M3.list_url)
+        self.assertIn("year%3Afrom%5D=1988", M5.list_url)
+        self.assertIn("year%3Ato%5D=1995", M5.list_url)
+
+    def test_m240i_skips_the_m235i_the_m2_and_diesels(self):
+        from otomoto.bmw_m240i import CONFIG
+        from olx.bmw_m240i import CONFIG as OLX
+        from autoplac.bmw_m240i import CONFIG as AUTOPLAC
+        ok = lambda cfg, **d: cfg.validator({"year": 2018, "fuel_type": "petrol", **d})
+        for cfg in (CONFIG, OLX, AUTOPLAC):
+            self.assertEqual((cfg.model, cfg.variant, cfg.model_id), ("Seria 2", "M240i", "m240i"))
+            self.assertTrue(ok(cfg, power_hp=340, title="BMW M240i xDrive"))
+            self.assertTrue(ok(cfg, power_hp=374, title="BMW M240i G42"))
+            self.assertTrue(ok(cfg, title="BMW Seria 2 M240i"))
+            self.assertFalse(ok(cfg, power_hp=326, title="BMW M235i"))
+            self.assertFalse(ok(cfg, title="BMW M235i xDrive"))
+            self.assertFalse(ok(cfg, power_hp=370, title="BMW M2 Competition"))
+            self.assertFalse(ok(cfg, fuel_type="diesel", power_hp=340, title="BMW M240d"))
+        self.assertIn("/bmw/q-m240i/", OLX.list_url)
+
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model
-        for target in ("m440i", "m140i"):
+        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
-        for model_id, variant in (("m440i_g22", "M440i G22"), ("m140i_f20", "M140i F20")):
+        for model_id, variant in (("m440i_g22", "M440i G22"), ("m140i_f20", "M140i F20"), ("w201_cosworth", "W201 Cosworth"),
+                                 ("bmw_m3_e36", "E36 M3"), ("bmw_m5_e34", "E34 M5"), ("m240i", "M240i")):
             self.assertEqual(get_model(model_id)["variant"], variant)
             self.assertIn(model_id, {c.model_id for c in run_all.ALL_FLEET})
 
@@ -1574,7 +1648,10 @@ class TestNewModelRules(unittest.TestCase):
             self.assertTrue(ok(cfg, fuel_type="petrol", engine_cc=4196))          # 400E / E420
             self.assertTrue(ok(cfg, fuel_type="petrol", engine_cc=4973))          # 500E
             self.assertTrue(ok(cfg, fuel_type="petrol+lpg", engine_cc=3199))      # E320 on LPG
-            self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2960))         # 300E
+            self.assertTrue(ok(cfg, fuel_type="petrol", engine_cc=2960, power_hp=220))   # 300E-24
+            self.assertTrue(ok(cfg, fuel_type="petrol", engine_cc=2960, title="Mercedes 300CE-24 coupe"))
+            self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2960, power_hp=188))  # 300E, the 12-valve
+            self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2960))         # 300E with nothing to say 24V
             self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2799))         # E280
             self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2597))         # 260E
             self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2298))         # 230E

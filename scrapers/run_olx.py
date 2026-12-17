@@ -28,6 +28,7 @@ from olx.bmw_x3_m40i_g01 import CONFIG as X3_M40I_OLX
 from olx.audi_rs3_8v import CONFIG as RS3_8V_OLX
 from olx.bmw_m3_f80 import CONFIG as M3_F80_OLX
 from olx.bmw_m3_e46 import CONFIG as M3_E46_OLX
+from olx.bmw_m3_e36 import CONFIG as M3_E36_OLX
 from olx.bmw_m4_f82 import CONFIG as M4_F82_OLX
 from olx.bmw_m2_f87 import CONFIG as M2_F87_OLX
 from olx.bmw_m2_g87 import CONFIG as M2_G87_OLX
@@ -56,6 +57,7 @@ from olx.audi_ttrs import CONFIG as TTRS_OLX
 from olx.bmw_1m_e82 import CONFIG as ONE_M_E82_OLX
 from olx.bmw_135i_e82 import CONFIG as I135_E82_OLX
 from olx.bmw_m5_e39 import CONFIG as M5_E39_OLX
+from olx.bmw_m5_e34 import CONFIG as M5_E34_OLX
 from olx.bmw_z3_m_coupe import CONFIG as Z3_M_OLX
 from olx.porsche_macan_gen1 import CONFIG as MACAN_OLX
 from olx.bmw_m5_f10 import CONFIG as M5_F10_OLX
@@ -63,10 +65,12 @@ from olx.bmw_m5_f90 import CONFIG as M5_F90_OLX
 from olx.bmw_m340i_g20 import CONFIG as M340I_OLX
 from olx.bmw_m440i_g22 import CONFIG as M440I_OLX
 from olx.bmw_m140i_f20 import CONFIG as M140I_OLX
+from olx.bmw_m240i import CONFIG as M240I_OLX
 from olx.mercedes_e63_w211 import CONFIG as E63_W211_OLX
 from olx.mercedes_e63_w212 import CONFIG as E63_W212_OLX
 from olx.mercedes_s_w140 import CONFIG as S_W140_OLX
 from olx.mercedes_e_w124 import CONFIG as E_W124_OLX
+from olx.mercedes_190_w201 import CONFIG as W201_OLX
 from olx.mercedes_g_w463 import CONFIG as G_W463_OLX
 from olx.audi_rsq3_8u import CONFIG as RSQ3_8U_OLX
 from olx.audi_rsq3_f3 import CONFIG as RSQ3_F3_OLX
@@ -78,6 +82,7 @@ ALL_OLX_FLEET = [
     RS3_8V_OLX,
     M3_F80_OLX,
     M3_E46_OLX,
+    M3_E36_OLX,
     M4_F82_OLX,
     M2_F87_OLX,
     M2_G87_OLX,
@@ -105,6 +110,7 @@ ALL_OLX_FLEET = [
     ONE_M_E82_OLX,
     I135_E82_OLX,
     M5_E39_OLX,
+    M5_E34_OLX,
     Z3_M_OLX,
     MACAN_OLX,
     M5_F10_OLX,
@@ -112,10 +118,12 @@ ALL_OLX_FLEET = [
     M340I_OLX,
     M440I_OLX,
     M140I_OLX,
+    M240I_OLX,
     E63_W211_OLX,
     E63_W212_OLX,
     S_W140_OLX,
     E_W124_OLX,
+    W201_OLX,
     G_W463_OLX,
     RSQ3_8U_OLX,
     RSQ3_F3_OLX,
@@ -129,9 +137,10 @@ SCRAPER_MAP = {
     "m40i":     [X3_M40I_OLX],
     "rs3":      [RS3_8V_OLX],
     "rs3_8v":   [RS3_8V_OLX],
-    "m3":       [M3_F80_OLX, M3_E46_OLX],
+    "m3":       [M3_F80_OLX, M3_E46_OLX, M3_E36_OLX],
     "m3_f80":   [M3_F80_OLX],
     "m3_e46":   [M3_E46_OLX],
+    "m3_e36":   [M3_E36_OLX],
     "m4":       [M4_F82_OLX],
     "m2":       [M2_F87_OLX, M2_G87_OLX],
     "m2_f87":   [M2_F87_OLX],
@@ -166,11 +175,13 @@ SCRAPER_MAP = {
     "1m": [ONE_M_E82_OLX],
     "135i": [I135_E82_OLX],
     "m5_e39": [M5_E39_OLX],
-    "m5": [M5_E39_OLX, M5_F10_OLX, M5_F90_OLX],
+    "m5_e34": [M5_E34_OLX],
+    "m5": [M5_E34_OLX, M5_E39_OLX, M5_F10_OLX, M5_F90_OLX],
     "m5_f90": [M5_F90_OLX],
     "m340i": [M340I_OLX],
     "m440i": [M440I_OLX],
     "m140i": [M140I_OLX],
+    "m240i": [M240I_OLX],
     "m5_f10": [M5_F10_OLX],
     "z3_m": [Z3_M_OLX],
     "r8": [R8_V8_OLX, R8_V10_OLX],
@@ -180,6 +191,8 @@ SCRAPER_MAP = {
     "e63_w212": [E63_W212_OLX],
     "w140": [S_W140_OLX],
     "w124": [E_W124_OLX],
+    "w201": [W201_OLX],
+    "190": [W201_OLX],
     "g_w463": [G_W463_OLX],
     "rsq3": [RSQ3_8U_OLX, RSQ3_F3_OLX],
     "rsq3_8u": [RSQ3_8U_OLX],
