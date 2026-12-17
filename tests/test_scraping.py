@@ -1536,14 +1536,34 @@ class TestNewModelRules(unittest.TestCase):
         self.assertFalse(CONFIG.validator({"year": 2016, "mileage_km": 80000, "fuel_type": "petrol",
                                            "title": "BMW M135i xDrive"}))
 
+    def test_190_keeps_the_cosworth_16_valve_cars(self):
+        from otomoto.mercedes_190_w201 import CONFIG
+        from olx.mercedes_190_w201 import CONFIG as OLX
+        from autoplac.mercedes_190_w201 import CONFIG as AUTOPLAC
+        ok = lambda cfg, **d: cfg.validator({"year": 1990, **d})
+        for cfg in (CONFIG, OLX, AUTOPLAC):
+            self.assertEqual((cfg.model, cfg.variant, cfg.model_id), ("190", "W201 Cosworth", "w201_cosworth"))
+            self.assertTrue(ok(cfg, fuel_type="petrol", engine_cc=2299, power_hp=185))    # 2.3-16
+            self.assertTrue(ok(cfg, fuel_type="petrol", engine_cc=2463, power_hp=204))    # 2.5-16
+            self.assertTrue(ok(cfg, fuel_type="petrol", engine_cc=2463, power_hp=235))    # Evo II
+            self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2299, power_hp=136))   # the 8-valve 2.3
+            self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2597, power_hp=166))   # 2.6
+            self.assertFalse(ok(cfg, fuel_type="diesel", engine_cc=2497, power_hp=122))   # 190 D 2.5
+            self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=1997, power_hp=122))   # 2.0
+            self.assertTrue(ok(cfg, title="Mercedes 190E 2.5-16 Evolution II"))          # no power: the title says
+            self.assertFalse(ok(cfg, title="Mercedes 190E 2.0"))
+            self.assertFalse(ok(cfg, vin="WDB2020341F000001", engine_cc=2299, power_hp=185))   # a C-Class VIN
+        self.assertTrue(OLX.list_url.startswith("https://www.olx.pl/motoryzacja/samochody/mercedes-benz/q-190/?"))
+        self.assertIn("/mercedes-benz/190?", AUTOPLAC.list_url)
+
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model
-        for target in ("m440i", "m140i"):
+        for target in ("m440i", "m140i", "w201"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
-        for model_id, variant in (("m440i_g22", "M440i G22"), ("m140i_f20", "M140i F20")):
+        for model_id, variant in (("m440i_g22", "M440i G22"), ("m140i_f20", "M140i F20"), ("w201_cosworth", "W201 Cosworth")):
             self.assertEqual(get_model(model_id)["variant"], variant)
             self.assertIn(model_id, {c.model_id for c in run_all.ALL_FLEET})
 

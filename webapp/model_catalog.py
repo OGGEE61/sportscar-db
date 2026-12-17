@@ -430,6 +430,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'Mercedes-Benz' AND v.variant = 'W140'"
     },
     {
+        "id": "w201_cosworth",
+        "name": "Mercedes 190 E 2.3-16 / 2.5-16 Cosworth (W201, Evo I / II)",
+        "make": "Mercedes-Benz",
+        "model": "190",
+        "variant": "W201 Cosworth",
+        "years": "1984–1993",
+        "engine": "2.3 / 2.5L Cosworth 16V R4 · 185-235 HP · RWD",
+        "where": "v.make = 'Mercedes-Benz' AND v.variant = 'W201 Cosworth'"
+    },
+    {
         "id": "e_w124",
         "name": "Mercedes W124 (3.0 diesel, 300E-24, benzyna od 320)",
         "make": "Mercedes-Benz",

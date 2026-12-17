@@ -48,7 +48,7 @@ def year_required(label: str):
     return validate
 
 
-def olx_url(make: str, models: list[str], *, year_from=None, year_to=None,
+def olx_url(make: str, models: list[str], *, query=None, year_from=None, year_to=None,
             power_from=None, power_to=None, size_from=None, size_to=None) -> str:
     """OLX list URL (with a {page} placeholder) using OLX's own filters.
 
@@ -58,6 +58,9 @@ def olx_url(make: str, models: list[str], *, year_from=None, year_to=None,
     detail requests are needed. Results are newest first, which lets the scraper
     stop at the first page of already-known listings. Ads that leave a filtered
     field (e.g. power) blank are not returned, same as the otomoto URLs.
+
+    `query` is a full-text search inside the make (OLX's /q-<words>/ path), for a model without an
+    OLX model slug the scraper can rely on; `models` is then left empty.
     """
     params = [f"search[filter_enum_model][{i}]={m}" for i, m in enumerate(models)]
     for name, lo, hi in (("year", year_from, year_to), ("enginepower", power_from, power_to),
@@ -67,4 +70,5 @@ def olx_url(make: str, models: list[str], *, year_from=None, year_to=None,
         if hi:
             params.append(f"search[filter_float_{name}:to]={hi}")
     params.append("search[order]=created_at:desc")
-    return f"https://www.olx.pl/motoryzacja/samochody/{make}/?" + "&".join(params) + "&page={page}"
+    text = f"q-{'-'.join(query.lower().split())}/" if query else ""
+    return f"https://www.olx.pl/motoryzacja/samochody/{make}/{text}?" + "&".join(params) + "&page={page}"
