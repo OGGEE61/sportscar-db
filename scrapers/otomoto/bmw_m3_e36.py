@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from base_scraper import ScraperConfig, run
 
 
-MIN_HP = 230     # the US-spec M3 has 240 HP
+MIN_HP = 205     # the US-spec M3 has 240 HP
 
 
 def is_m3_e36(detail: dict) -> bool:

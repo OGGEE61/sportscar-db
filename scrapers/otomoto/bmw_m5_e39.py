@@ -7,6 +7,9 @@ if _root not in sys.path: sys.path.insert(0, _root)
 _scrapers = os.path.join(_root, "scrapers")
 if _scrapers not in sys.path: sys.path.insert(0, _scrapers)
 from base_scraper import ScraperConfig, run
+from olx._common import min_power_validator
+
+MIN_HP = 350    # a weaker car filed under this model is not one
 
 CONFIG = ScraperConfig(
     make    = "BMW",
@@ -19,6 +22,7 @@ CONFIG = ScraperConfig(
         "&search%5Bfilter_float_year%3Ato%5D=2003"
         "&page={page}"
     ),
+    validator = min_power_validator(MIN_HP, "m5-e39"),
     defaults = {
         "power_hp":     400,
         "engine_cc":    4941,

@@ -13,7 +13,7 @@ CONFIG = ScraperConfig(
         "https://www.otomoto.pl/osobowe/audi/rs3"
         "?search%5Bfilter_float_year%3Afrom%5D=2017"
         "&search%5Bfilter_float_year%3Ato%5D=2020"
-        "&page={page}"
+        "&search%5Bfilter_float_engine_power%3Afrom%5D=350&page={page}"
     ),
     defaults = {
         "power_hp":     400,

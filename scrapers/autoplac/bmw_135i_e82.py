@@ -19,12 +19,12 @@ CONFIG = dataclasses.replace(
     BASE,
     source   = "autoplac",
     # 300-335 HP leaves out the 1M (340 HP)
-    list_url = autoplac_url("bmw", "seria-1", year_from=2007, year_to=2013, power_from=300, power_to=335),
+    list_url = autoplac_url("bmw", "seria-1", year_from=2007, year_to=2013, power_from=270, power_to=335),
     # M135i is the F20 generation (title also contains '135i')
     title_must_not_contain = BASE.title_must_not_contain + ['m135i', 'm 135i'],
     min_year = 2007,
     max_year = 2013,
-    validator = all_of(min_power_validator(300, '135i'), year_required('135i')),
+    validator = all_of(min_power_validator(270, '135i'), year_required('135i')),
 )
 
 if __name__ == "__main__":

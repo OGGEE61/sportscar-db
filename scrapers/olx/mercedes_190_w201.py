@@ -3,7 +3,7 @@
 Same make/model/variant and checks as scrapers/otomoto/mercedes_190_w201.py, so OLX finds land on the
 same model in analytics. Only OLX's own ads are scraped: the cross-posted otomoto ads are already
 collected by the otomoto scraper. OLX has no model slug for the 190: a text search for '190' within
-Mercedes-Benz, with the years and 180 HP (which rules out the 8-valve cars), finds it.
+Mercedes-Benz, with the years and 160 HP (which rules out the 8-valve cars), finds it.
 """
 import dataclasses
 import os

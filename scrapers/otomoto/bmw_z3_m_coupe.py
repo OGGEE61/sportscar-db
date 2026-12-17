@@ -16,7 +16,7 @@ CONFIG = ScraperConfig(
     source  = "otomoto",
     list_url = (
         "https://www.otomoto.pl/osobowe/bmw/z3"
-        "?search%5Bfilter_float_engine_power%3Afrom%5D=300"
+        "?search%5Bfilter_float_engine_power%3Afrom%5D=270"
         "&page={page}"
     ),
     defaults = {

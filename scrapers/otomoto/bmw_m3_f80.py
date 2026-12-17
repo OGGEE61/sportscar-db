@@ -6,6 +6,9 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(__file__))
 from base_scraper import ScraperConfig, run
+from olx._common import min_power_validator
+
+MIN_HP = 400    # a weaker car filed under this model is not one
 
 CONFIG = ScraperConfig(
     make    = "BMW",
@@ -20,6 +23,7 @@ CONFIG = ScraperConfig(
     ),
     min_year = 2014,
     max_year = 2020,
+    validator = min_power_validator(MIN_HP, "m3-f80"),
     defaults = {
         "power_hp":     431,
         "engine_cc":    2979,

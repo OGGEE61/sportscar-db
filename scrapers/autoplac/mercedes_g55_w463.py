@@ -21,11 +21,11 @@ CONFIG = dataclasses.replace(
     BASE,
     source   = "autoplac",
     # 450+ HP leaves out the G500 (5.5 biturbo, 388 HP) that shares the engine size range
-    list_url = autoplac_url("mercedes-benz", "klasa-g", year_to=2012, power_from=450, cc_from=5300, cc_to=5600),
+    list_url = autoplac_url("mercedes-benz", "klasa-g", year_to=2012, power_from=320, cc_from=5300, cc_to=5600),
     title_must_contain = None,
     title_must_not_contain = [],
     max_year = 2012,
-    validator = all_of(engine_cc_validator(5300, 5600, 'g55'), min_power_validator(450, 'g55')),
+    validator = all_of(engine_cc_validator(5300, 5600, 'g55'), min_power_validator(320, 'g55')),
 )
 
 if __name__ == "__main__":

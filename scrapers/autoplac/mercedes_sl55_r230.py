@@ -21,11 +21,11 @@ CONFIG = dataclasses.replace(
     BASE,
     source   = "autoplac",
     # Up to 5.5 litres leaves out the SL600 (5513 cm3 V12) and the SL63 (6.2)
-    list_url = autoplac_url("mercedes-benz", "sl", year_to=2008, power_from=450, cc_from=5300, cc_to=5500),
+    list_url = autoplac_url("mercedes-benz", "sl", year_to=2008, power_from=405, cc_from=5300, cc_to=5500),
     title_must_contain = None,
     title_must_not_contain = [],
     max_year = 2008,
-    validator = all_of(engine_cc_validator(5300, 5500, 'sl55'), min_power_validator(450, 'sl55'), year_required('sl55')),
+    validator = all_of(engine_cc_validator(5300, 5500, 'sl55'), min_power_validator(405, 'sl55'), year_required('sl55')),
 )
 
 if __name__ == "__main__":

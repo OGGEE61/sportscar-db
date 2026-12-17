@@ -22,13 +22,13 @@ CONFIG = dataclasses.replace(
     source   = "autoplac",
     # 5.3-5.5 litres leaves out the E63 (6.2, from 2006)
     list_url = [
-        autoplac_url("mercedes-benz", "klasa-e", year_from=2003, year_to=2006, power_from=460, cc_from=5300, cc_to=5500),
-        autoplac_url("mercedes-benz", "e", year_from=2003, year_to=2006, power_from=460, cc_from=5300, cc_to=5500),
+        autoplac_url("mercedes-benz", "klasa-e", year_from=2003, year_to=2006, power_from=410, cc_from=5300, cc_to=5500),
+        autoplac_url("mercedes-benz", "e", year_from=2003, year_to=2006, power_from=410, cc_from=5300, cc_to=5500),
     ],
     title_must_contain = None,
     min_year = 2003,
     max_year = 2006,
-    validator = all_of(engine_cc_validator(5300, 5500, 'e55'), min_power_validator(460, 'e55')),
+    validator = all_of(engine_cc_validator(5300, 5500, 'e55'), min_power_validator(410, 'e55')),
 )
 
 if __name__ == "__main__":

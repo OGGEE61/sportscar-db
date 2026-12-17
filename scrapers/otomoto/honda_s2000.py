@@ -17,7 +17,8 @@ CONFIG = ScraperConfig(
     source  = "otomoto",
     list_url = (
         "https://www.otomoto.pl/osobowe/honda/s-2000"
-        "?page={page}"
+        "?search%5Bfilter_float_engine_power%3Afrom%5D=195"
+        "&page={page}"
     ),
     title_must_contain = ["s2000", "s 2000"],
     defaults = {

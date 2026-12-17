@@ -19,11 +19,11 @@ from olx._common import min_power_validator, olx_url
 CONFIG = dataclasses.replace(
     OTOMOTO,
     source   = "olx",
-    list_url = olx_url('porsche', ['cayman'], year_to=2012, power_from=290),
+    list_url = olx_url('porsche', ['cayman'], year_to=2012, power_from=260),
     title_must_contain = ['cayman'],
     title_must_not_contain = ['boxster', '911', 'carrera', 'macan', 'panamera', 'cayenne', 'taycan'],
     max_year = 2012,
-    validator = min_power_validator(290, 'cayman-987'),
+    validator = min_power_validator(260, 'cayman-987'),
     skip_otomoto_hosted = True,
 )
 

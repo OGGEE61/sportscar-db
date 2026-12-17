@@ -22,8 +22,8 @@ CONFIG = dataclasses.replace(
     # Sellers file the C-Class under both 'Klasa C' and 'C'. 6.0+ litres leaves out the
     # W205 C63 (4.0); the OLX validator keeps the power / engine size check.
     list_url = [
-        autoplac_url("mercedes-benz", "klasa-c", year_from=2008, year_to=2015, power_from=450, cc_from=6000),
-        autoplac_url("mercedes-benz", "c", year_from=2008, year_to=2015, power_from=450, cc_from=6000),
+        autoplac_url("mercedes-benz", "klasa-c", year_from=2008, year_to=2015, power_from=405, cc_from=6000),
+        autoplac_url("mercedes-benz", "c", year_from=2008, year_to=2015, power_from=405, cc_from=6000),
     ],
     title_must_contain = None,
     skip_otomoto_hosted = False,

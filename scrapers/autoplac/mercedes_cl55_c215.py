@@ -21,11 +21,11 @@ CONFIG = dataclasses.replace(
     BASE,
     source   = "autoplac",
     # Up to 5.5 litres leaves out the CL600 (5513 cm3 V12), which has the same power
-    list_url = autoplac_url("mercedes-benz", "cl", year_to=2006, power_from=450, cc_from=5300, cc_to=5500),
+    list_url = autoplac_url("mercedes-benz", "cl", year_to=2006, power_from=320, cc_from=5300, cc_to=5500),
     title_must_contain = None,
     title_must_not_contain = [],
     max_year = 2006,
-    validator = all_of(engine_cc_validator(5300, 5500, 'cl55'), min_power_validator(450, 'cl55')),
+    validator = all_of(engine_cc_validator(5300, 5500, 'cl55'), min_power_validator(320, 'cl55')),
 )
 
 if __name__ == "__main__":

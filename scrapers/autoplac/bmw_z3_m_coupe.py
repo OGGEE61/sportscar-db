@@ -17,7 +17,7 @@ from autoplac._common import autoplac_url
 CONFIG = dataclasses.replace(
     BASE,
     source   = "autoplac",
-    list_url = autoplac_url("bmw", "z-3", power_from=300),
+    list_url = autoplac_url("bmw", "z-3", power_from=270),
 )
 
 if __name__ == "__main__":

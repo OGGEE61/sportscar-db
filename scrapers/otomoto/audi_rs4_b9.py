@@ -12,7 +12,7 @@ CONFIG = ScraperConfig(
     model   = "RS4",
     variant = "B9 Avant",
     source  = "otomoto",
-    list_url = "https://www.otomoto.pl/osobowe/audi/rs4-avant?search%5Bfilter_float_year%3Afrom%5D=2017&search%5Bfilter_float_year%3Ato%5D=2019&page={page}",
+    list_url = "https://www.otomoto.pl/osobowe/audi/rs4-avant?search%5Bfilter_float_year%3Afrom%5D=2017&search%5Bfilter_float_year%3Ato%5D=2019&search%5Bfilter_float_engine_power%3Afrom%5D=400&page={page}",
     min_year=2017,
     max_year=2019,
     defaults = {

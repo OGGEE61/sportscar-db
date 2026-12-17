@@ -17,7 +17,7 @@ CONFIG = ScraperConfig(
     list_url = (
         "https://www.otomoto.pl/osobowe/audi/r8"
         "?search%5Bfilter_float_engine_capacity%3Afrom%5D=4500"
-        "&page={page}"
+        "&search%5Bfilter_float_engine_power%3Afrom%5D=450&page={page}"
     ),
     title_must_contain = None,
     defaults = {

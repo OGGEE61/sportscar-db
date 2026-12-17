@@ -19,10 +19,10 @@ from olx._common import min_power_validator, olx_url
 CONFIG = dataclasses.replace(
     OTOMOTO,
     source   = "olx",
-    list_url = olx_url('mercedes-benz', ['clk-class'], year_from=2006, year_to=2009, power_from=470),
+    list_url = olx_url('mercedes-benz', ['clk-class'], year_from=2006, year_to=2009, power_from=420),
     min_year = 2006,
     max_year = 2009,
-    validator = min_power_validator(470, 'clk63'),
+    validator = min_power_validator(420, 'clk63'),
     skip_otomoto_hosted = True,
 )
 

@@ -18,7 +18,7 @@ from olx._common import olx_url
 CONFIG = dataclasses.replace(
     OTOMOTO,
     source   = "olx",
-    list_url = olx_url('mercedes-benz', ['e-class'], year_from=2006, year_to=2009, power_to=520, size_from=6000),
+    list_url = olx_url('mercedes-benz', ['e-class'], year_from=2006, year_to=2009, power_from=405, power_to=520, size_from=6000),
     min_year = 2006,
     max_year = 2009,
     validator = OTOMOTO.validator,
