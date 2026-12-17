@@ -19,13 +19,13 @@ CONFIG = dataclasses.replace(
     BASE,
     source   = "autoplac",
     list_url = [
-        autoplac_url("mercedes-benz", "klasa-e", year_from=2006, year_to=2009, power_from=480, power_to=520, cc_from=6000, cc_to=6300),
-        autoplac_url("mercedes-benz", "e", year_from=2006, year_to=2009, power_from=480, power_to=520, cc_from=6000, cc_to=6300),
+        autoplac_url("mercedes-benz", "klasa-e", year_from=2006, year_to=2009, power_from=430, power_to=520, cc_from=6000, cc_to=6300),
+        autoplac_url("mercedes-benz", "e", year_from=2006, year_to=2009, power_from=430, power_to=520, cc_from=6000, cc_to=6300),
     ],
     title_must_not_contain = [],
     min_year = 2006,
     max_year = 2009,
-    validator = all_of(BASE.validator, engine_cc_validator(6000, 6300, 'e63'), min_power_validator(480, 'e63')),
+    validator = all_of(BASE.validator, engine_cc_validator(6000, 6300, 'e63'), min_power_validator(430, 'e63')),
 )
 
 if __name__ == "__main__":

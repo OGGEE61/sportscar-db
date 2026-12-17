@@ -9,7 +9,7 @@ if _scrapers not in sys.path: sys.path.insert(0, _scrapers)
 from base_scraper import ScraperConfig, run
 from olx._common import min_power_validator
 
-MIN_HP = 300    # a weaker car filed under this model is not one
+MIN_HP = 270    # a weaker car filed under this model is not one
 
 CONFIG = ScraperConfig(
     make    = "BMW",

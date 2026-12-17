@@ -18,7 +18,7 @@ CONFIG = ScraperConfig(
     list_url = (
         "https://www.otomoto.pl/osobowe/porsche/cayman"
         "?search%5Bfilter_float_year%3Ato%5D=2012"
-        "&search%5Bfilter_float_engine_power%3Afrom%5D=290"
+        "&search%5Bfilter_float_engine_power%3Afrom%5D=260"
         "&page={page}"
     ),
     title_must_contain = ["cayman"],

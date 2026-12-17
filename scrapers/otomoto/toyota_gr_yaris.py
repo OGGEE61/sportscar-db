@@ -16,7 +16,7 @@ CONFIG = ScraperConfig(
     list_url = (
         "https://www.otomoto.pl/osobowe/toyota/gr-yaris"
         "?search%5Bfilter_float_year%3Afrom%5D=2020"
-        "&page={page}"
+        "&search%5Bfilter_float_engine_power%3Afrom%5D=250&page={page}"
     ),
     title_must_contain = "GR Yaris",
     defaults = {

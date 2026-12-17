@@ -23,7 +23,7 @@ CONFIG = dataclasses.replace(
     title_must_contain = ['m5'],
     min_year = 1998,
     max_year = 2003,
-    validator = all_of(min_power_validator(390, 'm5-e39'), year_required('m5-e39')),
+    validator = all_of(min_power_validator(350, 'm5-e39'), year_required('m5-e39')),
     skip_otomoto_hosted = True,
 )
 

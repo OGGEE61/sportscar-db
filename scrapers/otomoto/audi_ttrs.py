@@ -17,7 +17,7 @@ CONFIG = ScraperConfig(
     list_url = (
         "https://www.otomoto.pl/osobowe/audi/tt-rs"
         "?search%5Bfilter_float_year%3Afrom%5D=2009"
-        "&page={page}"
+        "&search%5Bfilter_float_engine_power%3Afrom%5D=295&page={page}"
     ),
     title_must_contain = None,
     defaults = {

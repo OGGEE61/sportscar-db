@@ -17,7 +17,7 @@ from autoplac._common import autoplac_url
 CONFIG = dataclasses.replace(
     BASE,
     source   = "autoplac",
-    list_url = autoplac_url("bmw", "m-3", year_from=2000, year_to=2006, power_from=330, power_to=370),  # up to M3 CSL
+    list_url = autoplac_url("bmw", "m-3", year_from=2000, year_to=2006, power_from=295, power_to=370),  # up to M3 CSL
     min_year = 2000,
     max_year = 2006,
 )

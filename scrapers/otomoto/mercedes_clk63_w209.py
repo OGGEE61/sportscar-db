@@ -16,7 +16,7 @@ CONFIG = ScraperConfig(
         "https://www.otomoto.pl/osobowe/mercedes-benz/clk-klasa"
         "?search%5Bfilter_float_year%3Afrom%5D=2006"
         "&search%5Bfilter_float_year%3Ato%5D=2009"
-        "&search%5Bfilter_float_engine_power%3Afrom%5D=470"
+        "&search%5Bfilter_float_engine_power%3Afrom%5D=420"
         "&page={page}"
     ),
     title_must_contain = ["CLK 63", "CLK63", "63 AMG"],

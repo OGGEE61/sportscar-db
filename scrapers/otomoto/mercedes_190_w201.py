@@ -3,7 +3,7 @@
 Wanted: the 190 E 2.3-16 (185 HP), the 190 E 2.5-16 (195-204 HP) and its two homologation specials, the
 2.5-16 Evolution I (1989) and Evolution II (1990, 235 HP). All have the Cosworth-built 16-valve four
 (2299 / 2463 cm3). Left out: the other 190s: the 8-valve 2.3 (136 HP) shares the 2.3-16's engine size
-but not its power, so 180 HP and more separates them.
+but not its power, so 160 HP and more separates them.
 
 Otomoto files the car as the model "W201 (190)". An unknown power passes only with a Cosworth / 16V /
 Evo marker in the title.
@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from base_scraper import ScraperConfig, run
 from validation import is_other_mercedes_chassis
 
-MIN_HP = 180                 # 2.3-16: 185 HP; the 8-valve 2.3 has 136 HP, the 2.6 166 HP
+MIN_HP = 160                 # 2.3-16: 185 HP; the 8-valve 2.3 has 136 HP (the 2.6, 166 HP, is out by engine size)
 CC_RANGE = (2250, 2550)      # 2299 (2.3-16) and 2463 (2.5-16, Evo I / II) cm3
 _MARKERS = ("cosworth", "evo", "16v", "16 v", "16-v", "2.3-16", "2.3 16", "2.5-16", "2.5 16")
 

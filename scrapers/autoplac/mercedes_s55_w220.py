@@ -24,13 +24,13 @@ CONFIG = dataclasses.replace(
     # S600 (5.5 V12 biturbo, 5513 cm3); 450+ HP leaves out the S500 and up to 560 HP the S65 (612),
     # which sellers sometimes list with the S55's engine size
     list_url = [
-        autoplac_url("mercedes-benz", "klasa-s", year_to=2005, power_from=450, cc_from=5300, cc_to=5500, power_to=560),
-        autoplac_url("mercedes-benz", "s", year_to=2005, power_from=450, cc_from=5300, cc_to=5500, power_to=560),
+        autoplac_url("mercedes-benz", "klasa-s", year_to=2005, power_from=405, cc_from=5300, cc_to=5500, power_to=560),
+        autoplac_url("mercedes-benz", "s", year_to=2005, power_from=405, cc_from=5300, cc_to=5500, power_to=560),
     ],
     title_must_contain = None,
     title_must_not_contain = [],
     max_year = 2005,
-    validator = all_of(engine_cc_validator(5300, 5500, 's55'), min_power_validator(450, 's55')),
+    validator = all_of(engine_cc_validator(5300, 5500, 's55'), min_power_validator(405, 's55')),
 )
 
 if __name__ == "__main__":

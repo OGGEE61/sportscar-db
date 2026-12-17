@@ -21,11 +21,11 @@ CONFIG = dataclasses.replace(
     BASE,
     source   = "autoplac",
     # 6.0+ litres leaves out the CLK 55 (5.4)
-    list_url = autoplac_url("mercedes-benz", "clk", year_from=2006, year_to=2009, power_from=470, cc_from=6000),
+    list_url = autoplac_url("mercedes-benz", "clk", year_from=2006, year_to=2009, power_from=420, cc_from=6000),
     title_must_contain = None,
     min_year = 2006,
     max_year = 2009,
-    validator = all_of(engine_cc_validator(6000, None, 'clk63'), min_power_validator(470, 'clk63')),
+    validator = all_of(engine_cc_validator(6000, None, 'clk63'), min_power_validator(420, 'clk63')),
 )
 
 if __name__ == "__main__":

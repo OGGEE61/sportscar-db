@@ -21,10 +21,10 @@ CONFIG = dataclasses.replace(
     BASE,
     source   = "autoplac",
     # autoplac has no TT RS model: it is a TT. 2.5 litres and 330+ HP leave out the other TTs.
-    list_url = autoplac_url("audi", "tt", year_from=2009, power_from=330, cc_from=2400, cc_to=2600),
+    list_url = autoplac_url("audi", "tt", year_from=2009, power_from=295, cc_from=2400, cc_to=2600),
     title_must_contain = None,
     min_year = 2009,
-    validator = all_of(engine_cc_validator(2400, 2600, 'tt-rs'), min_power_validator(330, 'tt-rs')),
+    validator = all_of(engine_cc_validator(2400, 2600, 'tt-rs'), min_power_validator(295, 'tt-rs')),
 )
 
 if __name__ == "__main__":

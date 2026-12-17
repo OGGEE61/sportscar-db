@@ -21,7 +21,7 @@ CONFIG = ScraperConfig(
     list_url = (
         "https://www.otomoto.pl/osobowe/audi/rs-q3"
         "?search%5Bfilter_float_year%3Afrom%5D=2019"
-        "&page={page}"
+        "&search%5Bfilter_float_engine_power%3Afrom%5D=380&page={page}"
     ),
     validator = is_rsq3_f3,
     defaults = {

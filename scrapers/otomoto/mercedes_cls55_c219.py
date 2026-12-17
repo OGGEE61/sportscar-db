@@ -18,7 +18,7 @@ CONFIG = ScraperConfig(
         "https://www.otomoto.pl/osobowe/mercedes-benz/cls-klasa"
         "?search%5Bfilter_float_year%3Afrom%5D=2004"
         "&search%5Bfilter_float_year%3Ato%5D=2006"
-        "&search%5Bfilter_float_engine_power%3Afrom%5D=460"
+        "&search%5Bfilter_float_engine_power%3Afrom%5D=410"
         "&page={page}"
     ),
     title_must_contain = "CLS 55",

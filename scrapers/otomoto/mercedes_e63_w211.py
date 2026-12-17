@@ -27,7 +27,7 @@ CONFIG = ScraperConfig(
         "&search%5Bfilter_float_year%3Ato%5D=2009"
         "&search%5Bfilter_float_engine_capacity%3Afrom%5D=6000"
         "&search%5Bfilter_float_engine_power%3Ato%5D=520"
-        "&page={page}"
+        "&search%5Bfilter_float_engine_power%3Afrom%5D=405&page={page}"
     ),
     validator = is_w211,
     defaults = {

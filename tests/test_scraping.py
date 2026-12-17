@@ -1634,6 +1634,21 @@ class TestNewModelRules(unittest.TestCase):
             self.assertFalse(cfg.validator({"year": 2017, "power_hp": low}), (cfg.variant, low))
             self.assertTrue(cfg.validator({"year": 2017, "power_hp": high}), (cfg.variant, high))
 
+    def test_every_model_but_the_wide_ones_turns_away_a_100_hp_car(self):
+        # A weak car filed under an M, RS or AMG model must not come in (#gz9n). Left out: the models whose
+        # engines range from small to large (W124, W140, the G-Class) and Alpina (an Alpina is told by its title)
+        import run_all, run_olx, run_autoplac
+        wide = {("Klasa E", "W124"), ("Klasa S", "W140"), ("Klasa G", "W460 / W461 / W463"), ("BMW", "Alpina")}
+        for fleet in (run_all.ALL_FLEET, run_olx.ALL_OLX_FLEET, run_autoplac.ALL_AUTOPLAC_FLEET):
+            for cfg in fleet:
+                if (cfg.model, cfg.variant) in wide:
+                    continue
+                detail = {"year": 2018, "power_hp": 100, "title": cfg.model, "fuel_type": "petrol"}
+                import io, contextlib
+                with contextlib.redirect_stdout(io.StringIO()):
+                    kept = not base_scraper._outside_search(cfg, detail) and (not cfg.validator or cfg.validator(detail))
+                self.assertFalse(kept, f"{cfg.source} {cfg.model} {cfg.variant} keeps a 100 HP car")
+
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model

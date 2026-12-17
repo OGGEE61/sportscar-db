@@ -20,11 +20,11 @@ CONFIG = dataclasses.replace(
     source   = "autoplac",
     # Sellers file it under '987 Cayman' and plain 'Cayman'. 3.4 litres and 290+ HP is the S / R / GTS.
     list_url = [
-        autoplac_url("porsche", "987-cayman", year_to=2012, power_from=290, cc_from=3300, cc_to=3600),
-        autoplac_url("porsche", "cayman", year_to=2012, power_from=290, cc_from=3300, cc_to=3600),
+        autoplac_url("porsche", "987-cayman", year_to=2012, power_from=260, cc_from=3300, cc_to=3600),
+        autoplac_url("porsche", "cayman", year_to=2012, power_from=260, cc_from=3300, cc_to=3600),
     ],
     max_year = 2012,
-    validator = all_of(engine_cc_validator(3300, 3600, 'cayman-987'), min_power_validator(290, 'cayman-987')),
+    validator = all_of(engine_cc_validator(3300, 3600, 'cayman-987'), min_power_validator(260, 'cayman-987')),
 )
 
 if __name__ == "__main__":

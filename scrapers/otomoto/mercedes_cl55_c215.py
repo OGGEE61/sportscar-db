@@ -20,7 +20,7 @@ CONFIG = ScraperConfig(
         "?search%5Bfilter_float_year%3Ato%5D=2006"
         "&search%5Bfilter_float_engine_capacity%3Afrom%5D=5300"
         "&search%5Bfilter_float_engine_capacity%3Ato%5D=5600"
-        "&page={page}"
+        "&search%5Bfilter_float_engine_power%3Afrom%5D=405&page={page}"
     ),
     title_must_contain = ["cl55", "cl 55", "55 amg", "55amg"],
     title_must_not_contain = ["cl500", "cl 500", "cl600", "cl 600", "cl63", "cl 63", "cl65", "cl 65"],
