@@ -1593,15 +1593,31 @@ class TestNewModelRules(unittest.TestCase):
         self.assertIn("year%3Afrom%5D=1988", M5.list_url)
         self.assertIn("year%3Ato%5D=1995", M5.list_url)
 
+    def test_m240i_skips_the_m235i_the_m2_and_diesels(self):
+        from otomoto.bmw_m240i import CONFIG
+        from olx.bmw_m240i import CONFIG as OLX
+        from autoplac.bmw_m240i import CONFIG as AUTOPLAC
+        ok = lambda cfg, **d: cfg.validator({"year": 2018, "fuel_type": "petrol", **d})
+        for cfg in (CONFIG, OLX, AUTOPLAC):
+            self.assertEqual((cfg.model, cfg.variant, cfg.model_id), ("Seria 2", "M240i", "m240i"))
+            self.assertTrue(ok(cfg, power_hp=340, title="BMW M240i xDrive"))
+            self.assertTrue(ok(cfg, power_hp=374, title="BMW M240i G42"))
+            self.assertTrue(ok(cfg, title="BMW Seria 2 M240i"))
+            self.assertFalse(ok(cfg, power_hp=326, title="BMW M235i"))
+            self.assertFalse(ok(cfg, title="BMW M235i xDrive"))
+            self.assertFalse(ok(cfg, power_hp=370, title="BMW M2 Competition"))
+            self.assertFalse(ok(cfg, fuel_type="diesel", power_hp=340, title="BMW M240d"))
+        self.assertIn("/bmw/q-m240i/", OLX.list_url)
+
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model
-        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34"):
+        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
         for model_id, variant in (("m440i_g22", "M440i G22"), ("m140i_f20", "M140i F20"), ("w201_cosworth", "W201 Cosworth"),
-                                 ("bmw_m3_e36", "E36 M3"), ("bmw_m5_e34", "E34 M5")):
+                                 ("bmw_m3_e36", "E36 M3"), ("bmw_m5_e34", "E34 M5"), ("m240i", "M240i")):
             self.assertEqual(get_model(model_id)["variant"], variant)
             self.assertIn(model_id, {c.model_id for c in run_all.ALL_FLEET})
 

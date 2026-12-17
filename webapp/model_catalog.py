@@ -420,6 +420,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND v.variant = 'M140i F20'"
     },
     {
+        "id": "m240i",
+        "name": "BMW M240i (F22 / F23 / G42)",
+        "make": "BMW",
+        "model": "Seria 2",
+        "variant": "M240i",
+        "years": "2016–",
+        "engine": "3.0L R6 Turbo B58 · 340-374 HP · RWD / xDrive",
+        "where": "v.make = 'BMW' AND v.variant = 'M240i'"
+    },
+    {
         "id": "e63_w211",
         "name": "Mercedes E63 AMG (W211)",
         "make": "Mercedes-Benz",
