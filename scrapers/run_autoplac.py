@@ -28,10 +28,12 @@ from autoplac.bmw_m2_f87 import CONFIG as M2_F87_AUTOPLAC
 from autoplac.bmw_m2_g87 import CONFIG as M2_G87_AUTOPLAC
 from autoplac.bmw_m3_f80 import CONFIG as M3_F80_AUTOPLAC
 from autoplac.bmw_m3_e46 import CONFIG as M3_E46_AUTOPLAC
+from autoplac.bmw_m3_e36 import CONFIG as M3_E36_AUTOPLAC
 from autoplac.bmw_m4_f82 import CONFIG as M4_F82_AUTOPLAC
 from autoplac.bmw_1m_e82 import CONFIG as ONE_M_E82_AUTOPLAC
 from autoplac.bmw_135i_e82 import CONFIG as I135_E82_AUTOPLAC
 from autoplac.bmw_m5_e39 import CONFIG as M5_E39_AUTOPLAC
+from autoplac.bmw_m5_e34 import CONFIG as M5_E34_AUTOPLAC
 from autoplac.bmw_m5_f10 import CONFIG as M5_F10_AUTOPLAC
 from autoplac.bmw_m5_f90 import CONFIG as M5_F90_AUTOPLAC
 from autoplac.bmw_m340i_g20 import CONFIG as M340I_AUTOPLAC
@@ -82,10 +84,12 @@ BMW_FLEET = [
     M2_G87_AUTOPLAC,
     M3_F80_AUTOPLAC,
     M3_E46_AUTOPLAC,
+    M3_E36_AUTOPLAC,
     M4_F82_AUTOPLAC,
     ONE_M_E82_AUTOPLAC,
     I135_E82_AUTOPLAC,
     M5_E39_AUTOPLAC,
+    M5_E34_AUTOPLAC,
     M5_F10_AUTOPLAC,
     M5_F90_AUTOPLAC,
     M340I_AUTOPLAC,
@@ -146,19 +150,21 @@ SCRAPER_MAP = {
     "m2":       [M2_F87_AUTOPLAC, M2_G87_AUTOPLAC],
     "m2_f87":   [M2_F87_AUTOPLAC],
     "m2_g87":   [M2_G87_AUTOPLAC],
-    "m3":       [M3_F80_AUTOPLAC, M3_E46_AUTOPLAC],
+    "m3":       [M3_F80_AUTOPLAC, M3_E46_AUTOPLAC, M3_E36_AUTOPLAC],
     "m3_f80":   [M3_F80_AUTOPLAC],
     "m3_e46":   [M3_E46_AUTOPLAC],
+    "m3_e36":   [M3_E36_AUTOPLAC],
     "m4":       [M4_F82_AUTOPLAC],
     "1m":       [ONE_M_E82_AUTOPLAC],
     "135i":     [I135_E82_AUTOPLAC],
-    "m5":       [M5_E39_AUTOPLAC, M5_F10_AUTOPLAC, M5_F90_AUTOPLAC],
+    "m5":       [M5_E34_AUTOPLAC, M5_E39_AUTOPLAC, M5_F10_AUTOPLAC, M5_F90_AUTOPLAC],
     "m5_f90":   [M5_F90_AUTOPLAC],
     "m340i":    [M340I_AUTOPLAC],
     "m440i":    [M440I_AUTOPLAC],
     "m140i":    [M140I_AUTOPLAC],
     "m5_f10":   [M5_F10_AUTOPLAC],
     "m5_e39":   [M5_E39_AUTOPLAC],
+    "m5_e34":   [M5_E34_AUTOPLAC],
     "z3_m":     [Z3_M_AUTOPLAC],
     "alpina":   [ALPINA_AUTOPLAC],
     "bmw":      BMW_FLEET,

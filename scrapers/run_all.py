@@ -53,10 +53,12 @@ from toyota_gr_yaris      import CONFIG    as GR_YARIS
 from bmw_alpina           import CONFIG    as ALPINA
 
 from bmw_m3_e46           import CONFIG    as M3_E46
+from bmw_m3_e36           import CONFIG    as M3_E36
 from bmw_1m_e82           import CONFIG    as M1_E82
 from bmw_135i_e82         import CONFIG    as BMW_135I
 from bmw_z3_m_coupe       import CONFIG    as Z3_M
 from bmw_m5_e39           import CONFIG    as M5_E39
+from bmw_m5_e34           import CONFIG    as M5_E34
 from bmw_m5_f10           import CONFIG    as M5_F10
 from bmw_m5_f90           import CONFIG    as M5_F90
 from bmw_m340i_g20        import CONFIG    as M340I
@@ -95,7 +97,7 @@ ALL_FLEET = [
     CAYMAN_GT4,
     GR_YARIS,
     ALPINA,
-    M3_E46, M1_E82, BMW_135I, Z3_M, M5_E39,
+    M3_E46, M3_E36, M1_E82, BMW_135I, Z3_M, M5_E39, M5_E34,
     R8_V8, R8_V10,
     A45, GLA45, G55, S55, SL55, CL55,
     CAYMAN_987, CAYMAN_981, CAYMAN_718, MACAN_G1,
@@ -123,16 +125,18 @@ SCRAPER_MAP = {
     "m2_f87": [M2_F87],
     "m2_g87": [M2_G87],
     "m2": [M2_F87, M2_G87],
-    "m3": [M3, M3_E46],
+    "m3": [M3, M3_E46, M3_E36],
     "m3_e46": [M3_E46],
+    "m3_e36": [M3_E36],
     "m4": [M4],
-    "m5": [M5_E39, M5_F10, M5_F90],
+    "m5": [M5_E34, M5_E39, M5_F10, M5_F90],
     "m5_f90": [M5_F90],
     "m340i": [M340I],
     "m440i": [M440I],
     "m140i": [M140I],
     "m5_f10": [M5_F10],
     "m5_e39": [M5_E39],
+    "m5_e34": [M5_E34],
     "1m": [M1_E82],
     "135i": [BMW_135I],
     "z3_m": [Z3_M],

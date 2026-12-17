@@ -28,6 +28,7 @@ from olx.bmw_x3_m40i_g01 import CONFIG as X3_M40I_OLX
 from olx.audi_rs3_8v import CONFIG as RS3_8V_OLX
 from olx.bmw_m3_f80 import CONFIG as M3_F80_OLX
 from olx.bmw_m3_e46 import CONFIG as M3_E46_OLX
+from olx.bmw_m3_e36 import CONFIG as M3_E36_OLX
 from olx.bmw_m4_f82 import CONFIG as M4_F82_OLX
 from olx.bmw_m2_f87 import CONFIG as M2_F87_OLX
 from olx.bmw_m2_g87 import CONFIG as M2_G87_OLX
@@ -56,6 +57,7 @@ from olx.audi_ttrs import CONFIG as TTRS_OLX
 from olx.bmw_1m_e82 import CONFIG as ONE_M_E82_OLX
 from olx.bmw_135i_e82 import CONFIG as I135_E82_OLX
 from olx.bmw_m5_e39 import CONFIG as M5_E39_OLX
+from olx.bmw_m5_e34 import CONFIG as M5_E34_OLX
 from olx.bmw_z3_m_coupe import CONFIG as Z3_M_OLX
 from olx.porsche_macan_gen1 import CONFIG as MACAN_OLX
 from olx.bmw_m5_f10 import CONFIG as M5_F10_OLX
@@ -79,6 +81,7 @@ ALL_OLX_FLEET = [
     RS3_8V_OLX,
     M3_F80_OLX,
     M3_E46_OLX,
+    M3_E36_OLX,
     M4_F82_OLX,
     M2_F87_OLX,
     M2_G87_OLX,
@@ -106,6 +109,7 @@ ALL_OLX_FLEET = [
     ONE_M_E82_OLX,
     I135_E82_OLX,
     M5_E39_OLX,
+    M5_E34_OLX,
     Z3_M_OLX,
     MACAN_OLX,
     M5_F10_OLX,
@@ -131,9 +135,10 @@ SCRAPER_MAP = {
     "m40i":     [X3_M40I_OLX],
     "rs3":      [RS3_8V_OLX],
     "rs3_8v":   [RS3_8V_OLX],
-    "m3":       [M3_F80_OLX, M3_E46_OLX],
+    "m3":       [M3_F80_OLX, M3_E46_OLX, M3_E36_OLX],
     "m3_f80":   [M3_F80_OLX],
     "m3_e46":   [M3_E46_OLX],
+    "m3_e36":   [M3_E36_OLX],
     "m4":       [M4_F82_OLX],
     "m2":       [M2_F87_OLX, M2_G87_OLX],
     "m2_f87":   [M2_F87_OLX],
@@ -168,7 +173,8 @@ SCRAPER_MAP = {
     "1m": [ONE_M_E82_OLX],
     "135i": [I135_E82_OLX],
     "m5_e39": [M5_E39_OLX],
-    "m5": [M5_E39_OLX, M5_F10_OLX, M5_F90_OLX],
+    "m5_e34": [M5_E34_OLX],
+    "m5": [M5_E34_OLX, M5_E39_OLX, M5_F10_OLX, M5_F90_OLX],
     "m5_f90": [M5_F90_OLX],
     "m340i": [M340I_OLX],
     "m440i": [M440I_OLX],

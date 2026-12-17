@@ -1569,14 +1569,39 @@ class TestNewModelRules(unittest.TestCase):
         self.assertTrue(OLX.list_url.startswith("https://www.olx.pl/motoryzacja/samochody/mercedes-benz/q-190/?"))
         self.assertIn("/mercedes-benz/190?", AUTOPLAC.list_url)
 
+    def test_e36_m3_and_e34_m5_keep_their_years_and_power(self):
+        from otomoto.bmw_m3_e36 import CONFIG as M3
+        from otomoto.bmw_m5_e34 import CONFIG as M5
+        from olx.bmw_m3_e36 import CONFIG as M3_OLX
+        from olx.bmw_m5_e34 import CONFIG as M5_OLX
+        from autoplac.bmw_m3_e36 import CONFIG as M3_AUTOPLAC
+        from autoplac.bmw_m5_e34 import CONFIG as M5_AUTOPLAC
+        for cfg in (M3, M3_OLX, M3_AUTOPLAC):
+            self.assertEqual((cfg.model, cfg.variant, cfg.model_id), ("M3", "E36 M3", "bmw_m3_e36"))
+            self.assertTrue(cfg.validator({"year": 1996, "power_hp": 321}))
+            self.assertTrue(cfg.validator({"year": 1996, "power_hp": 240}))     # the US-spec M3
+            self.assertTrue(cfg.validator({"year": 1996}))
+            self.assertFalse(cfg.validator({"year": 1996, "power_hp": 150}))    # a 3-Series filed under M3
+        for cfg in (M5, M5_OLX, M5_AUTOPLAC):
+            self.assertEqual((cfg.model, cfg.variant, cfg.model_id), ("M5", "E34 M5", "bmw_m5_e34"))
+            self.assertTrue(cfg.validator({"year": 1992, "power_hp": 340}))
+            self.assertTrue(cfg.validator({"year": 1992, "power_hp": 315}))
+            self.assertFalse(cfg.validator({"year": 1988, "power_hp": 286}))    # the E28 M5
+        # Each generation has its own years in the search, so no one marks another's ads sold
+        self.assertIn("year%3Afrom%5D=1992", M3.list_url)
+        self.assertIn("year%3Ato%5D=1999", M3.list_url)
+        self.assertIn("year%3Afrom%5D=1988", M5.list_url)
+        self.assertIn("year%3Ato%5D=1995", M5.list_url)
+
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model
-        for target in ("m440i", "m140i", "w201"):
+        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
-        for model_id, variant in (("m440i_g22", "M440i G22"), ("m140i_f20", "M140i F20"), ("w201_cosworth", "W201 Cosworth")):
+        for model_id, variant in (("m440i_g22", "M440i G22"), ("m140i_f20", "M140i F20"), ("w201_cosworth", "W201 Cosworth"),
+                                 ("bmw_m3_e36", "E36 M3"), ("bmw_m5_e34", "E34 M5")):
             self.assertEqual(get_model(model_id)["variant"], variant)
             self.assertIn(model_id, {c.model_id for c in run_all.ALL_FLEET})
 

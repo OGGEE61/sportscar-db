@@ -127,6 +127,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND v.model = 'M3' AND (v.variant LIKE '%E46%' OR (v.year >= 2000 AND v.year <= 2006))"
     },
     {
+        "id": "bmw_m3_e36",
+        "name": "BMW M3 (E36)",
+        "make": "BMW",
+        "model": "M3",
+        "variant": "E36 M3",
+        "years": "1992–1999",
+        "engine": "3.0 / 3.2L R6 S50 · 240-321 HP · RWD",
+        "where": "v.make = 'BMW' AND v.variant = 'E36 M3'"
+    },
+    {
         "id": "m3_f80",
         "name": "BMW M3 (F80)",
         "make": "BMW",
@@ -348,6 +358,16 @@ STANDARD_MODELS = [
         "years": "2020–",
         "engine": "1.6L 3-cyl Turbo · 261-280 HP · AWD",
         "where": "v.make = 'Toyota' AND (v.model = 'GR Yaris' OR (v.model = 'Yaris' AND (v.variant LIKE '%GR%' OR v.power_hp >= 250)))"
+    },
+    {
+        "id": "bmw_m5_e34",
+        "name": "BMW M5 (E34)",
+        "make": "BMW",
+        "model": "M5",
+        "variant": "E34 M5",
+        "years": "1988–1995",
+        "engine": "3.6 / 3.8L R6 S38 · 310-340 HP · RWD",
+        "where": "v.make = 'BMW' AND v.variant = 'E34 M5'"
     },
     {
         "id": "m5_f10",
