@@ -431,7 +431,7 @@ STANDARD_MODELS = [
     },
     {
         "id": "e_w124",
-        "name": "Mercedes W124 (3.0 diesel, benzyna od 320)",
+        "name": "Mercedes W124 (3.0 diesel, 300E-24, benzyna od 320)",
         "make": "Mercedes-Benz",
         "model": "Klasa E",
         "variant": "W124",

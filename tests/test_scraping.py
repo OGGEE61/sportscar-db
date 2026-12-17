@@ -1574,7 +1574,10 @@ class TestNewModelRules(unittest.TestCase):
             self.assertTrue(ok(cfg, fuel_type="petrol", engine_cc=4196))          # 400E / E420
             self.assertTrue(ok(cfg, fuel_type="petrol", engine_cc=4973))          # 500E
             self.assertTrue(ok(cfg, fuel_type="petrol+lpg", engine_cc=3199))      # E320 on LPG
-            self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2960))         # 300E
+            self.assertTrue(ok(cfg, fuel_type="petrol", engine_cc=2960, power_hp=220))   # 300E-24
+            self.assertTrue(ok(cfg, fuel_type="petrol", engine_cc=2960, title="Mercedes 300CE-24 coupe"))
+            self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2960, power_hp=188))  # 300E, the 12-valve
+            self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2960))         # 300E with nothing to say 24V
             self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2799))         # E280
             self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2597))         # 260E
             self.assertFalse(ok(cfg, fuel_type="petrol", engine_cc=2298))         # 230E
