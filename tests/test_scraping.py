@@ -985,35 +985,48 @@ class TestX3Schedule(unittest.TestCase):
 
 
 class TestAlpinaValidator(unittest.TestCase):
-    def validators(self):
-        from otomoto.bmw_alpina import validate_genuine_alpina as otomoto
-        from olx.bmw_alpina import validate_genuine_alpina as olx
-        return otomoto, olx
+    """Every Alpina is collected but the large ones and the 2.0 diesel; the VIN counts as for any other car."""
 
-    def check(self, expected, **detail):
-        for validate in self.validators():
+    def validators(self):
+        from otomoto.bmw_alpina import CONFIG as otomoto
+        from olx.bmw_alpina import CONFIG as olx
+        from autoplac.bmw_alpina import CONFIG as autoplac
+        return otomoto.validator, olx.validator, autoplac.validator
+
+    def check(self, expected, validators=None, **detail):
+        for validate in validators or self.validators():
             self.assertEqual(validate(detail), expected, detail)
 
     def test_wap_vin_is_kept(self):
         self.check(True, vin="WAPB350009HE12845", title="BMW-ALPINA B5", power_hp=500)
 
-    def test_powerful_bmw_vin_goes_to_review(self):
+    def test_bmw_vin_is_kept(self):
+        # Older and US Alpinas carry BMW VINs
         self.check(True, vin="WBA6D6C58JG745657", title="BMW-ALPINA B6", power_hp=600)
+        self.check(True, vin="WBA6D6C58JG745657", title="BMW-ALPINA B6")
         self.check(True, vin="WBAGX0C17PCK98406", title="Alpina B8", power_hp=621)
+        self.check(True, vin="WBA3K91090F913330", title="BMW Seria 3 Alpina B3", power_hp=190)
 
-    def test_ordinary_bmw_vin_is_rejected(self):
-        self.check(False, vin="WBA6B4C57FD986132", title="BMW Alpina 650i", power_hp=445)
-        self.check(False, vin="WBA3K91090F913330", title="BMW Seria 3 Alpina", power_hp=190)
-        self.check(False, vin="WBA6D6C58JG745657", title="BMW-ALPINA B6")
+    def test_no_vin_is_kept(self):
+        self.check(True, vin=None, title="BMW-ALPINA B5", power_hp=500)
 
-    def test_other_makers_at_any_power_are_rejected(self):
-        self.check(False, vin="5UX43EM06S9W63847", title="Alpina XB", power_hp=631)
-
-    def test_no_vin_is_still_rejected(self):
-        self.check(False, vin=None, title="BMW-ALPINA B5", power_hp=500)
-
-    def test_large_models_are_still_rejected(self):
+    def test_large_models_are_rejected(self):
         self.check(False, vin="WBA7F2C5XJG856240", title="BMW Seria 7 Alpina", power_hp=600)
+        self.check(False, vin="WAPB7500009HE1284", title="Alpina B7 Bi-Turbo", power_hp=608)
+        self.check(False, vin="5UX43EM06S9W63847", title="Alpina XB", power_hp=631)
+        self.check(False, vin="WAPXB700009HE1284", title="Alpina XB7", power_hp=631)
+        self.check(False, vin="WAPXD700009HE1284", title="Alpina XD7")
+
+    def test_the_2_0_diesel_is_rejected(self):
+        self.check(False, vin="WAPD3200009HE1284", title="Alpina D3 2.0d", fuel_type="diesel", engine_cc=1995, power_hp=214)
+        self.check(True, vin="WAPD3350009HE1284", title="Alpina D3 Bi-Turbo", fuel_type="diesel", engine_cc=2993, power_hp=350)
+
+    def test_wheels_and_parts_are_rejected_on_the_sites_that_search_the_whole_market(self):
+        from olx.bmw_alpina import CONFIG as olx
+        from autoplac.bmw_alpina import CONFIG as autoplac
+        self.check(False, validators=(olx.validator, autoplac.validator), vin="WBA3K91090F913330", title="BMW 330d felgi Alpina 19", power_hp=245)
+        self.check(False, validators=(olx.validator, autoplac.validator), vin=None, title="Zderzak BMW Alpina")
+        self.check(True, validators=(olx.validator, autoplac.validator), vin="WAPB350009HE12845", title="Alpina B5 felgi Alpina Classic")
 
 
 class TestPlateReject(CepikCarMixin, ScrapingTestCase):
