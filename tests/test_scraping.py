@@ -1609,6 +1609,31 @@ class TestNewModelRules(unittest.TestCase):
             self.assertFalse(ok(cfg, fuel_type="diesel", power_hp=340, title="BMW M240d"))
         self.assertIn("/bmw/q-m240i/", OLX.list_url)
 
+    def test_m_models_need_the_power_of_an_m_car(self):
+        # #gz9n: a 150 HP 2 Series Active Tourer filed under M2 got in as an M2 F87
+        from otomoto.bmw_m2_f87 import CONFIG as F87
+        from olx.bmw_m2_f87 import CONFIG as F87_OLX
+        from autoplac.bmw_m2_f87 import CONFIG as F87_AUTOPLAC
+        from otomoto.bmw_m2_g87 import CONFIG as G87
+        from otomoto.bmw_m3_f80 import CONFIG as M3
+        from olx.bmw_m3_f80 import CONFIG as M3_OLX
+        from otomoto.bmw_m4_f82 import CONFIG_M4 as M4
+        from otomoto.bmw_m3_e46 import CONFIG as E46
+        from otomoto.bmw_m5_e39 import CONFIG as E39
+        for cfg in (F87, F87_OLX, F87_AUTOPLAC):
+            self.assertFalse(cfg.validator({"year": 2017, "power_hp": 150, "title": "BMW M2"}))
+            self.assertFalse(cfg.validator({"year": 2017, "power_hp": 218}))
+            self.assertTrue(cfg.validator({"year": 2017, "power_hp": 370, "vin": "WBS1H9C57HV000001"}))
+            self.assertTrue(cfg.validator({"year": 2019, "power_hp": 410}))
+            self.assertTrue(cfg.validator({"year": 2017}))                                 # power not stated
+            self.assertFalse(cfg.validator({"year": 2017, "vin": "WBA2Z1C50H5000001"}))    # a plain 2 Series VIN
+        self.assertIn("engine_power%3Afrom%5D=300", F87.list_url)
+        self.assertFalse(G87.validator({"year": 2023, "power_hp": 218}))
+        self.assertTrue(G87.validator({"year": 2023, "power_hp": 460, "vin": "WBS12DM0X0CP00001"}))
+        for cfg, low, high in ((M3, 250, 431), (M3_OLX, 250, 431), (M4, 250, 431), (E46, 150, 343), (E39, 250, 400)):
+            self.assertFalse(cfg.validator({"year": 2017, "power_hp": low}), (cfg.variant, low))
+            self.assertTrue(cfg.validator({"year": 2017, "power_hp": high}), (cfg.variant, high))
+
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model
