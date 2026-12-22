@@ -581,7 +581,7 @@ class TestOlxSkipsOtomotoHosted(unittest.TestCase):
              mock.patch.object(base_scraper.requests, "get",
                                side_effect=lambda *a, **k: FakeResp(200, text="Znaleźliśmy 4 ogłoszenia")), \
              mock.patch.object(base_scraper, "_parse_olx_cards", side_effect=pages), \
-             mock.patch.object(base_scraper, "fetch_detail", return_value={}) as detail, \
+             mock.patch.object(base_scraper, "fetch_detail", return_value={"year": 2018}) as detail, \
              mock.patch.object(base_scraper, "_API_SESSION", api), \
              mock.patch.object(base_scraper.time, "sleep"):
             results = base_scraper.run(self.CFG)
@@ -2505,3 +2505,30 @@ class TestLoadCookies(unittest.TestCase):
                     f.write(content)
                 with mock.patch.object(base_scraper, "COOKIES_FILE", path):
                     self.assertEqual(base_scraper.load_cookies(), {"id_token": "a"}, content)
+
+
+class TestNewAdWithoutDetail(unittest.TestCase):
+    """A new ad whose page could not be read (503, changed markup) is not saved from its card:
+    it would have no year or mileage and slip past the year limits and the dealer-stock check."""
+
+    CFG = base_scraper.ScraperConfig(make="BMW", model="M3", variant="F80", source="otomoto",
+                                     list_url="https://www.otomoto.pl/x?page={page}", detail_delay=0)
+
+    def run_scraper(self, known):
+        api = mock.MagicMock()
+        api.post.side_effect = lambda url, **kw: FakeResp(200, {"known": known} if "known_listings" in url
+                                                          else {"tag": "pending", "marked": 0})
+        with mock.patch.object(base_scraper, "load_cookies", return_value={}), \
+             mock.patch.object(base_scraper.requests, "get", side_effect=lambda *a, **k: FakeResp(200)), \
+             mock.patch.object(base_scraper, "_parse_otomoto_cards", side_effect=[[_card(1)], []]), \
+             mock.patch.object(base_scraper, "fetch_detail", return_value={}), \
+             mock.patch.object(base_scraper, "_API_SESSION", api), \
+             mock.patch.object(base_scraper.time, "sleep"):
+            base_scraper.run(self.CFG)
+        return [c.kwargs["json"] for c in api.post.call_args_list if c.args[0].endswith("/api/ingest_pending")]
+
+    def test_new_ad_is_not_ingested(self):
+        self.assertEqual(self.run_scraper({}), [])
+
+    def test_known_ad_still_gets_its_sighting(self):
+        self.assertTrue(self.run_scraper({"otomoto:id1": {"status": "pending", "complete": False}}))
