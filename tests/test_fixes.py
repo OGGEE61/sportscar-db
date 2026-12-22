@@ -62,8 +62,7 @@ class TestAuth(FixesTestCase):
     def test_browser_api_requires_login(self):
         for path in ("/api/plates/review", "/api/plates/scan_batch", f"/api/cepik/fetch/{VIN}"):
             self.assertEqual(self.client.post(path, json={}).status_code, 401, path)
-        for path in ("/api/stats", "/api/vehicles"):
-            self.assertEqual(self.client.get(path).status_code, 401, path)
+        self.assertEqual(self.client.get("/api/badges").status_code, 401)
 
     def test_browser_api_allowed_when_logged_in(self):
         self.login()
@@ -87,6 +86,14 @@ class TestAuth(FixesTestCase):
         self.assertEqual(self.client.get("/review/reject_all_pending").status_code, 405)
         self.assertEqual(self.client.get("/review/clear_rejected").status_code, 405)
         self.assertEqual(self.client.post("/review/clear_rejected?ajax=1").status_code, 200)
+
+
+class TestKnownListings(FixesTestCase):
+    def test_a_malformed_body_is_a_400_not_a_crash(self):
+        for body in ({"items": "x"}, {"items": [["otomoto"]]}, ["otomoto", "1"], {"items": [1, 2]}):
+            self.assertEqual(self.client.post("/api/known_listings", json=body, headers=TOKEN).status_code, 400, body)
+        res = self.client.post("/api/known_listings", json={"items": [["otomoto", "1"]]}, headers=TOKEN)
+        self.assertEqual(res.get_json(), {"known": {}})
 
 
 class TestIngestUpsert(FixesTestCase):

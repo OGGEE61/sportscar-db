@@ -114,19 +114,6 @@ def api_ingest():
                     "is_placeholder": is_placeholder})
 
 
-@bp.route("/api/stats")
-def api_stats():
-    conn = get_db()
-    data = {
-        "total_vins":       conn.execute("SELECT COUNT(*) FROM vehicles").fetchone()[0],
-        "placeholder_vins": conn.execute("SELECT COUNT(*) FROM vehicles WHERE vin_status='placeholder'").fetchone()[0],
-        "total_observations": conn.execute("SELECT COUNT(*) FROM listing_observations").fetchone()[0],
-        "sources":          dict(conn.execute("SELECT source_method, COUNT(*) FROM listing_observations GROUP BY source_method").fetchall()),
-        "schema_version":   conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0],
-    }
-    conn.close()
-    return jsonify(data)
-
 @bp.route("/api/mark_removed", methods=["POST"])
 def api_mark_removed():
     """Called by scrapers after each run with the listing IDs they observed.
@@ -187,14 +174,6 @@ def api_mark_removed():
     return jsonify({"marked": marked})
 
 
-@bp.route("/api/vehicles")
-def api_vehicles():
-    conn = get_db()
-    rows = conn.execute("SELECT * FROM vehicles ORDER BY updated_at DESC").fetchall()
-    conn.close()
-    return jsonify([dict(r) for r in rows])
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # SCRAPER INGEST  (scrapers POST here → pending_listing for manual review)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -243,9 +222,12 @@ def api_known_listings():
     """
     if err := check_api_token(): return err
 
-    items = (request.get_json(force=True) or {}).get("items", [])[:500]
+    body = request.get_json(force=True, silent=True)
+    items = body.get("items") if isinstance(body, dict) else None
+    if not isinstance(items, list) or not all(isinstance(i, (list, tuple)) and len(i) == 2 for i in items):
+        return jsonify({"error": "items: a list of [source, source_listing_id] pairs"}), 400
     by_source = {}
-    for source, sid in items:
+    for source, sid in items[:500]:
         if source and sid:
             by_source.setdefault(str(source), []).append(str(sid))
 
