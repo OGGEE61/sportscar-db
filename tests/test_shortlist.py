@@ -27,9 +27,10 @@ class TestWhich(unittest.TestCase):
     def keys(self, *ads, **kwargs):
         return [i["vin"] for i in sl.shortlist(list(ads), **kwargs)["items"]]
 
-    def test_the_two_m240i_are_told_apart_by_year_and_the_m2_competition_by_power(self):
+    def test_only_the_f22_m240i_is_watched_and_the_m2_competition_is_told_from_the_plain_m2_by_power(self):
         f22, g42 = ad(model="Seria 2", variant="M240i", year=2019), ad("V2", model="Seria 2", variant="M240i", year=2023)
-        self.assertEqual((sl.model_key(f22), sl.model_key(g42)), ("m240i_f22", "m240i_g42"))
+        self.assertEqual((sl.model_key(f22), sl.model_key(g42)), ("m240i_f22", None))
+        self.assertEqual([i["vin"] for i in sl.shortlist([f22, g42])["items"]], ["V1"])
         self.assertEqual(sl.model_key(ad(model="M2", variant="F87", power=410)), "m2c")
         self.assertIsNone(sl.model_key(ad(model="M2", variant="F87", power=370)))     # the plain M2
         self.assertIsNone(sl.model_key(ad(model="RS3", variant="8V", year=2016)))     # before the facelift
