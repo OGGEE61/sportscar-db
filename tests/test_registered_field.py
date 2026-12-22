@@ -92,6 +92,19 @@ class TestStoredAndQueued(unittest.TestCase):
         self.ingest("2", registered_in_pl=1)
         self.assertEqual(self.listing("2"), (1, None))
 
+    def test_a_later_sighting_fills_in_an_ad_saved_without_its_page(self):
+        self.ingest("3", price_pln=195000)
+        self.ingest("3", year=2021, mileage_km=12218, raw_title="BMW M2",
+                    raw_description="Pojazd został sprowadzony z USA. Przeszedł naprawę powypadkową.",
+                    photos=["https://x/1.jpg"])
+        conn = db.get_db()
+        row = conn.execute("SELECT year, mileage_km, raw_description, photos FROM pending_listings "
+                           "WHERE source_listing_id = '3'").fetchone()
+        conn.close()
+        self.assertEqual((row["year"], row["mileage_km"]), (2021, 12218))
+        self.assertIn("USA", row["raw_description"])
+        self.assertEqual(json.loads(row["photos"]), ["https://x/1.jpg"])
+
     def test_registered_cards_come_first_not_registered_last_with_a_hint(self):
         conn = db.get_db()
         for vin, registered in (("WBS00000000000001", 0), ("WBS00000000000002", None), ("WBS00000000000003", 1)):
