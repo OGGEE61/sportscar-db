@@ -129,7 +129,8 @@
           {% else %}bg-secondary text-white{% endif %}"
           onchange="this.form.submit()">
         <option value="unverified" class="bg-white text-dark" {% if vehicle.vin_status == 'unverified' %}selected{% endif %}>VIN niezweryfikowany</option>
-        <option value="verified" class="bg-white text-dark" {% if vehicle.vin_status == 'verified' %}selected{% endif %}>VIN zweryfikowany</option>
+        {# Only a CEPiK report verifies a VIN: the option is there for a car it verified #}
+        {% if vehicle.vin_status == 'verified' %}<option value="verified" class="bg-white text-dark" selected>VIN zweryfikowany</option>{% endif %}
         <option value="placeholder" class="bg-white text-dark" {% if vehicle.vin_status == 'placeholder' %}selected{% endif %}>Bez VIN-u</option>
       </select>
     </form>

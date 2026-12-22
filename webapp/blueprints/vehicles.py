@@ -678,10 +678,16 @@ def resolve_vin(vin):
 
 @bp.route("/vehicle/<path:vin>/update_status", methods=["POST"])
 def update_status(vin):
+    """A status set by hand: "verified" only with a CEPiK report (settle_vin_status sets it then)."""
     new_status = request.form.get("vin_status", "unverified")
     conn = get_db()
-    conn.execute("UPDATE vehicles SET vin_status=? WHERE vin=?", (new_status, vin))
-    conn.commit()
+    if new_status not in ("unverified", "placeholder", "verified"):
+        flash("Nieznany status VIN-u.", "danger")
+    elif new_status == "verified" and not conn.execute("SELECT 1 FROM cepik_reports WHERE vin = ?", (vin,)).fetchone():
+        flash("VIN jest zweryfikowany dopiero z raportem CEPiK.", "warning")
+    else:
+        conn.execute("UPDATE vehicles SET vin_status=? WHERE vin=?", (new_status, vin))
+        conn.commit()
     conn.close()
     return redirect(url_for("vehicles.vehicle_detail", vin=vin))
 

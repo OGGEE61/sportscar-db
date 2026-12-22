@@ -206,5 +206,14 @@ class TestSportsCarDB(unittest.TestCase):
         db.init_db()   # the one-off fix of migration 16 must not run again
         self.assertEqual(self._vin_status()[0], "unverified")
 
+    def test_verified_by_hand_needs_a_cepik_report(self):
+        self._approve("autoplac", "rsq3-autoplac", plate="SD3097N")
+        with self.client.session_transaction() as sess:
+            sess["logged_in"] = True
+        self.client.post("/vehicle/WUAZZZ8U5HR900489/update_status", data={"vin_status": "verified"})
+        self.assertEqual(self._vin_status()[0], "unverified")
+        page = self.client.get("/vehicle/WUAZZZ8U5HR900489").get_data(as_text=True)
+        self.assertNotIn('value="verified"', page)
+
 if __name__ == '__main__':
     unittest.main()
