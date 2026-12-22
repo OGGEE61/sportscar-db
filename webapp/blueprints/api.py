@@ -619,10 +619,12 @@ def api_ingest_pending():
             
             if existing:
                 # Update missing fields in pending_listings
+                # An ad first saved without its detail page (an error) gets the rest on a later sighting
                 fields_to_check = [
                     "registration_plate", "first_registration_date", "body_type", 
                     "engine_cc", "power_hp", "fuel_type", "drivetrain", "transmission", 
-                    "color_ext", "doors", "vin"
+                    "color_ext", "doors", "vin", "year", "mileage_km", "raw_description",
+                    "origin_market", "color_int", "equipment", "seller_type", "seller_name"
                 ]
                 updates_pending = {}
                 for field in fields_to_check:
@@ -631,6 +633,13 @@ def api_ingest_pending():
                         if field == "registration_plate" and not is_valid_registration_plate(val):
                             continue
                         updates_pending[field] = val
+                if existing["photos"] in (None, "", "[]") and p.get("photos"):
+                    updates_pending["photos"] = json.dumps(p["photos"])
+                if "raw_description" in updates_pending:
+                    if is_import_offer(p.get("raw_title"), p.get("raw_description")):
+                        updates_pending["import_offer"] = 1
+                    if not existing["past_damage"] and (past := past_damage_in_text(p.get("raw_title"), p.get("raw_description"))):
+                        updates_pending["past_damage"] = past[:300]
                 
                 # Yes/no fields: 0 is a value too
                 for field in ("registered_in_pl", "first_owner"):
@@ -651,7 +660,7 @@ def api_ingest_pending():
                         v_fields = [
                             "body_type", "engine_cc", "power_hp", "fuel_type", "drivetrain", 
                             "transmission", "color_ext", "registration_plate", 
-                            "first_registration_date"
+                            "first_registration_date", "year", "origin_market", "color_int", "equipment"
                         ]
                         updates_v = {}
                         for field in v_fields:
