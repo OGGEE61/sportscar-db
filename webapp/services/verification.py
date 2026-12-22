@@ -98,7 +98,7 @@ def cars_to_check(conn, limit, offset=0):
 
 # What a note is about, as shown on the page
 NOTE_TOPICS = {"plate": "Tablica", "date": "Data rejestracji", "damage": "Szkoda", "origin": "Pochodzenie",
-               "vin": "VIN", "other": "Inne"}
+               "vin": "VIN", "price": "Cena", "other": "Inne"}
 
 
 def add_review_note(conn, vin, topic, note, ad_url=None):

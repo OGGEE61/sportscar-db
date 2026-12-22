@@ -15,6 +15,7 @@ import time
 from datetime import date
 
 import db
+from webapp.services.price_check import LOW_PRICE_PLN, WIDE_MODELS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COPY_PATH = os.environ.get("STATS_COPY_PATH") or os.path.join(ROOT, "local_copy.db")
@@ -22,8 +23,6 @@ COPY_PATH = os.environ.get("STATS_COPY_PATH") or os.path.join(ROOT, "local_copy.
 MIN_SAMPLE = 8            # ads of a model needed before its median says anything
 PRICE_HIGH, PRICE_LOW = 2.2, 0.45   # times the model's median price
 POWER_LOW, POWER_HIGH = 0.75, 1.3   # times the model's median power
-LOW_PRICE_PLN = 15000     # a car from 2010 or later for less is a fee, a part or a wreck
-WIDE_MODELS = ("alpina", "w124", "w140", "w460", "w461", "w463")   # collected with any power: no norm to hold them to
 LOW_KM_OLD = 3000         # a car from 2018 or earlier with fewer km than this is worth a look
 
 ACTIVE_ADS = """
