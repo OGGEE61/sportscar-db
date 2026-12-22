@@ -1803,6 +1803,12 @@ def run(cfg: ScraperConfig, post_to_api: bool = True) -> list:
                         detail = fetch_detail(source_url, cookies=cookies)
                         if detail:
                             _DETAIL_CACHE[source_url] = detail
+                    if not detail and not k:
+                        # A new ad saved from its card alone has no year or mileage, so the year
+                        # limits, the dealer-stock check and the validators let anything through.
+                        # It is not marked seen-and-saved: the next run fetches the page again.
+                        print(f"  [skip] No detail page data for {_safe(title[:60])}; retry next run")
+                        continue
                     if detail.get("year"):
                         print(f"    {detail['year']} | {detail.get('mileage_km')} km | "
                               f"{detail.get('power_hp')} HP | {_safe(detail.get('color_ext') or '')}")

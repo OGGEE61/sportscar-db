@@ -139,7 +139,7 @@ class TestAutoplacRun(unittest.TestCase):
                                                           else {"tag": "pending", "marked": 0})
         with mock.patch.object(base_scraper, "load_cookies") as cookies, \
              mock.patch.object(base_scraper.requests, "get", side_effect=lambda *a, **k: FakeResp(next(pages))) as get, \
-             mock.patch.object(base_scraper, "fetch_detail", return_value={}), \
+             mock.patch.object(base_scraper, "fetch_detail", return_value={"year": 2018}), \
              mock.patch.object(base_scraper, "_API_SESSION", api), \
              mock.patch.object(base_scraper.time, "sleep"):
             base_scraper.run(self.CFG)
