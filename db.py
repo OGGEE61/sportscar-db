@@ -1130,6 +1130,15 @@ def init_db():
                 db.execute("UPDATE cepik_reports SET major_damage = 1 WHERE vin = ?", (r["vin"],))
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(42,'cepik_accident_inspection')")
 
+    # ── Migration 43: indexes for queries that read whole tables ──────────────
+    # The voivodeship filter of Baza VIN-ów (region OR one of its cities: one index each), the
+    # newest-first list on /logs, and the scheduler's last run per search URL (/api/next_scrapers).
+    db.execute("CREATE INDEX IF NOT EXISTS idx_obs_region ON listing_observations(location_region)")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_obs_city ON listing_observations(location_city)")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_logs_run_date ON scraper_logs(run_date)")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_logs_source_url ON scraper_logs(source, list_url, run_date)")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(43,'scan_indexes')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()

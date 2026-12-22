@@ -14,6 +14,7 @@ from webapp.regions import CITY_TO_REGION, REGION_NAMES, resolve_region
 bp = Blueprint("dashboard", __name__)
 
 LOGS_PER_PAGE = 100
+LOGS_MAX_PAGES = 20
 
 
 _S3_CLIENT = None
@@ -74,7 +75,9 @@ def logs():
     except Exception:  # database not migrated yet (python db.py)
         src_expr = url_src
     where, params = (f" WHERE {src_expr} = ?", [source]) if source else ("", [])
-    total = conn.execute(f"SELECT COUNT(*) FROM scraper_logs{where}", params).fetchone()[0]
+    # Counted up to LOGS_MAX_PAGES pages: an exact count reads the whole table (thousands of rows)
+    total = conn.execute(f"SELECT COUNT(*) FROM (SELECT 1 FROM scraper_logs{where} LIMIT ?)",
+                         (*params, LOGS_PER_PAGE * LOGS_MAX_PAGES)).fetchone()[0]
     pages = max((total + LOGS_PER_PAGE - 1) // LOGS_PER_PAGE, 1)
     page = min(page, pages)
     logs_data = conn.execute(
