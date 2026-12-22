@@ -93,7 +93,7 @@
     <div class="spec-chips">
       {% if vehicle.power_hp %}<span class="spec-chip"><i class="bi bi-speedometer2"></i>{{ vehicle.power_hp }} KM</span>{% endif %}
       {% if vehicle.engine_cc %}<span class="spec-chip"><i class="bi bi-gear-wide-connected"></i>{{ num(vehicle.engine_cc) }} cm³{% if vehicle.engine_cyl %} · {{ vehicle.engine_cyl }} cyl.{% endif %}</span>{% endif %}
-      {% if vehicle.transmission %}<span class="spec-chip"><i class="bi bi-diagram-3"></i>{{ {'automatic': 'automat', 'manual': 'manual'}.get(vehicle.transmission, vehicle.transmission) }}</span>{% endif %}
+      {% if vehicle.transmission %}<span class="spec-chip"><i class="bi bi-diagram-3"></i>{{ vehicle.transmission|gearbox }}</span>{% endif %}
       {% if vehicle.drivetrain %}<span class="spec-chip"><i class="bi bi-arrows-move"></i>{{ vehicle.drivetrain }}</span>{% endif %}
       {% if vehicle.color_ext %}<span class="spec-chip"><i class="bi bi-palette"></i>{{ vehicle.color_ext }}</span>{% endif %}
       {% if vehicle.first_registration_date %}<span class="spec-chip" title="Pierwsza rejestracja"><i class="bi bi-calendar-event"></i>{{ vehicle.first_registration_date }}</span>{% endif %}
@@ -129,7 +129,8 @@
           {% else %}bg-secondary text-white{% endif %}"
           onchange="this.form.submit()">
         <option value="unverified" class="bg-white text-dark" {% if vehicle.vin_status == 'unverified' %}selected{% endif %}>VIN niezweryfikowany</option>
-        <option value="verified" class="bg-white text-dark" {% if vehicle.vin_status == 'verified' %}selected{% endif %}>VIN zweryfikowany</option>
+        {# Only a CEPiK report verifies a VIN: the option is there for a car it verified #}
+        {% if vehicle.vin_status == 'verified' %}<option value="verified" class="bg-white text-dark" selected>VIN zweryfikowany</option>{% endif %}
         <option value="placeholder" class="bg-white text-dark" {% if vehicle.vin_status == 'placeholder' %}selected{% endif %}>Bez VIN-u</option>
       </select>
     </form>
@@ -312,7 +313,7 @@
       ("Rok", vehicle.year), ("Nadwozie", vehicle.body_type),
       ("Pojemność", (num(vehicle.engine_cc) ~ " cm³") if vehicle.engine_cc else None), ("Cylindry", vehicle.engine_cyl),
       ("Moc", (vehicle.power_hp ~ " KM") if vehicle.power_hp else None), ("Napęd", vehicle.drivetrain),
-      ("Skrzynia biegów", vehicle.transmission), ("Kolor nadwozia", vehicle.color_ext),
+      ("Skrzynia biegów", vehicle.transmission|gearbox if vehicle.transmission else None), ("Kolor nadwozia", vehicle.color_ext),
       ("Kolor wnętrza", vehicle.color_int), ("Tablica rej.", vehicle.registration_plate),
       ("Pierwsza rejestracja", vehicle.first_registration_date), ("Rynek (wersja)", vehicle.origin_market),
       ("Sprowadzony z", vehicle.imported_from),
@@ -473,7 +474,7 @@
       <div class="alert alert-light border border-dark rounded-3 py-2 px-3 mb-3 text-dark small d-flex align-items-center gap-2">
         <i class="bi bi-exclamation-octagon-fill fs-5 text-dark"></i>
         <div>
-          <strong>Uwaga: Wykryto rozbieżność drogomierza!</strong> Na stacji SKP odczytano <strong>{{ "{:,}".format(cepik_data.last_odometer_km) }} km</strong>, podczas gdy w ogłoszeniu podano mniejszy przebieg (różnica: <strong>-{{ "{:,}".format(cepik_data.rollback_diff_km) }} km</strong>).
+          <strong>Uwaga: Wykryto rozbieżność drogomierza!</strong> Na stacji SKP odczytano <strong>{{ cepik_data.last_odometer_km|num }} km</strong>, podczas gdy w ogłoszeniu podano mniejszy przebieg (różnica: <strong>-{{ cepik_data.rollback_diff_km|num }} km</strong>).
         </div>
       </div>
       {% endif %}
@@ -483,7 +484,7 @@
       <div class="mt-2">
         <div class="d-flex justify-content-between align-items-center mb-2">
           <span class="text-muted small fw-semibold text-uppercase" style="font-size: 0.7rem;">Historia odczytów drogomierza (SKP i Policja)</span>
-          <span class="badge bg-light text-dark border font-monospace" style="font-size: 0.7rem;">Ostatni: {{ "{:,}".format(cepik_data.last_odometer_km) }} km</span>
+          <span class="badge bg-light text-dark border font-monospace" style="font-size: 0.7rem;">Ostatni: {{ cepik_data.last_odometer_km|num }} km</span>
         </div>
         <div class="table-responsive border rounded bg-white" style="max-height: 220px; overflow-y: auto;">
           <table class="table table-sm table-hover mb-0" style="font-size: 0.8rem;">
@@ -499,7 +500,7 @@
               {% for item in cepik_data.odometer_history|reverse %}
               <tr>
                 <td class="font-monospace">{{ item.date }}</td>
-                <td class="fw-bold font-monospace text-dark">{{ "{:,}".format(item.km) }} km</td>
+                <td class="fw-bold font-monospace text-dark">{{ item.km|num }} km</td>
                 <td><span class="badge bg-light text-dark border">{{ item.source }}</span></td>
                 <td class="text-muted text-truncate" style="max-width: 250px;" title="{{ item.event }}">{{ item.event }}</td>
               </tr>

@@ -127,7 +127,7 @@
           {% endif %}
         </a>
         <span class="fs-5 fw-bold text-success text-nowrap ms-2">
-          {{ "{:,.0f} PLN".format(l.price_pln) if l.price_pln else '— PLN' }}
+          {{ l.price_pln|num ~ " PLN" if l.price_pln else '— PLN' }}
         </span>
       </div>
 
@@ -135,7 +135,7 @@
         {{ source_badge(l.source, l.found_by) }}
         <span>{{ l.make or '?' }} {{ l.model or '' }}</span>
         {% if l.year %}<span class="border-start ps-2">{{ l.year }}</span>{% endif %}
-        {% if l.mileage_km %}<span class="border-start ps-2">{{ "{:,} km".format(l.mileage_km) }}</span>{% endif %}
+        {% if l.mileage_km %}<span class="border-start ps-2">{{ l.mileage_km|num ~ " km" }}</span>{% endif %}
         {% if l.power_hp %}<span class="border-start ps-2">{{ l.power_hp }} HP</span>{% endif %}
         <span class="border-start ps-2">{{ l.location_city or '' }}</span>
       </div>

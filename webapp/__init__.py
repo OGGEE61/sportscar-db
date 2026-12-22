@@ -53,6 +53,23 @@ def _inject_notifications():
     return data
 
 
+def thousands(n):
+    """A number the Polish way, thousands set apart by a space ("116 999"); anything else as it is."""
+    try:
+        return f"{float(n):,.0f}".replace(",", " ")
+    except (TypeError, ValueError):
+        return n
+
+
+# Gearbox values as stored (the scrapers' English, older rows' Polish) and as shown
+GEARBOXES = {"automatic": "automat", "automatyczna": "automat", "manual": "manual", "manualna": "manual",
+             "semi-auto": "półautomat"}
+
+
+def gearbox(value):
+    return GEARBOXES.get(str(value or "").strip().lower(), value)
+
+
 def media_url(path):
     """URL for a stored photo, loaded by the browser straight from R2: the public bucket URL
     with R2_PUBLIC_URL, else a presigned link made here (webapp.services.r2, no network).
@@ -112,6 +129,8 @@ def create_app() -> Flask:
     app.jinja_env.filters["fromjson"] = json.loads
     app.jinja_env.filters["plain_text"] = plain_text
     app.jinja_env.filters["car_label"] = car_label
+    app.jinja_env.filters["num"] = thousands
+    app.jinja_env.filters["gearbox"] = gearbox
     app.jinja_env.tests["plausible_vin"] = is_plausible_vin
     app.jinja_env.tests["valid_plate"] = is_valid_registration_plate
     app.jinja_env.globals["media_url"] = media_url

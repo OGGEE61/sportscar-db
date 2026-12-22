@@ -14,6 +14,7 @@ from webapp.regions import CITY_TO_REGION, REGION_NAMES, resolve_region
 bp = Blueprint("dashboard", __name__)
 
 LOGS_PER_PAGE = 100
+LOGS_MAX_PAGES = 20
 
 
 _S3_CLIENT = None
@@ -74,7 +75,9 @@ def logs():
     except Exception:  # database not migrated yet (python db.py)
         src_expr = url_src
     where, params = (f" WHERE {src_expr} = ?", [source]) if source else ("", [])
-    total = conn.execute(f"SELECT COUNT(*) FROM scraper_logs{where}", params).fetchone()[0]
+    # Counted up to LOGS_MAX_PAGES pages: an exact count reads the whole table (thousands of rows)
+    total = conn.execute(f"SELECT COUNT(*) FROM (SELECT 1 FROM scraper_logs{where} LIMIT ?)",
+                         (*params, LOGS_PER_PAGE * LOGS_MAX_PAGES)).fetchone()[0]
     pages = max((total + LOGS_PER_PAGE - 1) // LOGS_PER_PAGE, 1)
     page = min(page, pages)
     logs_data = conn.execute(
@@ -215,7 +218,7 @@ def _otomoto_session():
 # Aggregates kept in the database (webapp.services.stored_cache) for hours: a cold instance reads
 # one row instead of recomputing (~20k-60k rows read each time)
 SUMMARY_TTL_S = 3 * 3600
-CHARTS_TTL_S = 6 * 3600
+CHARTS_TTL_S = 24 * 3600   # a recompute reads ~90k D1 rows (the weekly chart most of them)
 
 
 @bp.route("/api/dashboard/summary")
@@ -234,6 +237,15 @@ def d1_usage():
     return _private_cache(make_response(render_template("_d1_usage.html", rows=rows or 0, share=share)), seconds=300)
 
 
+# Price chart buckets, by upper bound (None: no bound)
+PRICE_RANGES = [("<100k", 100000), ("100–200k", 200000), ("200–350k", 350000), ("350–500k", 500000),
+                ("500–750k", 750000), (">750k", None)]
+
+
+def _price_range(price):
+    return next(label for label, bound in PRICE_RANGES if bound is None or price < bound)
+
+
 def _load_charts():
     conn = get_db()
     makes_dist = conn.execute("""
@@ -242,20 +254,18 @@ def _load_charts():
         GROUP BY make ORDER BY cnt DESC LIMIT 12
     """).fetchall()
 
-    price_ranges = conn.execute("""
-        SELECT
-            CASE
-                WHEN price_pln <  100000 THEN '<100k'
-                WHEN price_pln <  200000 THEN '100–200k'
-                WHEN price_pln <  350000 THEN '200–350k'
-                WHEN price_pln <  500000 THEN '350–500k'
-                WHEN price_pln <  750000 THEN '500–750k'
-                ELSE '>750k'
-            END AS rng, COUNT(DISTINCT vin) AS cnt
-        FROM listing_observations
-        WHERE price_pln > 0 AND removed_at IS NULL AND excluded_reason IS NULL
-          AND NOT """ + damaged_ad_sql("listing_observations") + """
-        GROUP BY rng ORDER BY MIN(price_pln)
+    # The active ads, one row each with its newest sighting: one index row per ad, where the price and
+    # region charts used to read every sighting ever (about 150k rows, most of a 390k-row recompute)
+    active = conn.execute("""
+        SELECT p.vin, o.price_pln, o.location_region, o.location_city,
+               """ + damaged_ad_sql("p") + """ AS damaged
+        FROM pending_listings p
+        JOIN listing_observations o ON o.id = (
+            SELECT x.id FROM listing_observations x
+            WHERE x.source = p.source AND x.source_listing_id = p.source_listing_id
+            ORDER BY x.observed_at DESC, x.id DESC LIMIT 1)
+        WHERE p.status = 'approved' AND p.is_listing_active = 1 AND p.import_offer = 0
+          AND o.removed_at IS NULL AND o.excluded_reason IS NULL
     """).fetchall()
 
     # Observations per week for the last 12 weeks
@@ -265,20 +275,22 @@ def _load_charts():
         WHERE excluded_reason IS NULL AND observed_at >= datetime('now', '-84 days')
         GROUP BY week ORDER BY week
     """).fetchall()
-
-    cities = conn.execute("SELECT location_region, location_city, COUNT(DISTINCT vin) as cnt FROM listing_observations WHERE excluded_reason IS NULL GROUP BY location_region, location_city").fetchall()
     conn.close()
-    region_counts = {}
-    for r in cities:
+
+    price_vins, region_vins = {}, {}
+    for r in active:
+        if r["price_pln"] and r["price_pln"] > 0 and not r["damaged"]:
+            price_vins.setdefault(_price_range(r["price_pln"]), set()).add(r["vin"])
         reg = resolve_region(r["location_region"], r["location_city"])
         if reg:
-            region_counts[reg] = region_counts.get(reg, 0) + r["cnt"]
+            region_vins.setdefault(reg, set()).add(r["vin"])
+    prices = [{"rng": label, "cnt": len(price_vins[label])} for label, _ in PRICE_RANGES if label in price_vins]
 
     return {
         "makes": [dict(r) for r in makes_dist],
-        "prices": [dict(r) for r in price_ranges],
+        "prices": prices,
         "weekly": [dict(r) for r in weekly],
-        "map": [["State", "Observations"]] + [[k, v] for k, v in region_counts.items()],
+        "map": [["State", "Observations"]] + [[k, len(v)] for k, v in region_vins.items()],
     }
 
 

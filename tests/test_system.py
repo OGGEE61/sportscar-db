@@ -206,5 +206,48 @@ class TestSportsCarDB(unittest.TestCase):
         db.init_db()   # the one-off fix of migration 16 must not run again
         self.assertEqual(self._vin_status()[0], "unverified")
 
+    def test_verified_by_hand_needs_a_cepik_report(self):
+        self._approve("autoplac", "rsq3-autoplac", plate="SD3097N")
+        with self.client.session_transaction() as sess:
+            sess["logged_in"] = True
+        self.client.post("/vehicle/WUAZZZ8U5HR900489/update_status", data={"vin_status": "verified"})
+        self.assertEqual(self._vin_status()[0], "unverified")
+        page = self.client.get("/vehicle/WUAZZZ8U5HR900489").get_data(as_text=True)
+        self.assertNotIn('value="verified"', page)
+
+    def test_editing_a_car_without_a_year_saves_the_rest(self):
+        self._approve("autoplac", "rsq3-autoplac", plate="SD3097N")
+        conn = db.get_db()
+        conn.execute("UPDATE vehicles SET year = 0 WHERE vin='WUAZZZ8U5HR900489'")
+        conn.commit()
+        conn.close()
+        with self.client.session_transaction() as sess:
+            sess["logged_in"] = True
+        url = "/vehicle/WUAZZZ8U5HR900489/update_details"
+        self.client.post(url, data={"year": "", "color_ext": "Czerwony", "first_registration_date": "2019-05-02"})
+        conn = db.get_db()
+        row = conn.execute("SELECT year, color_ext, first_registration_date FROM vehicles WHERE vin='WUAZZZ8U5HR900489'").fetchone()
+        conn.close()
+        self.assertEqual(tuple(row), (0, "Czerwony", "2019-05-02"))
+        r = self.client.post(url, data={"year": "2019", "color_ext": "Biały", "first_registration_date": "2099-01-01"},
+                             follow_redirects=True)
+        self.assertIn("niepoprawna", r.get_data(as_text=True))
+        conn = db.get_db()
+        self.assertEqual(conn.execute("SELECT color_ext FROM vehicles WHERE vin='WUAZZZ8U5HR900489'").fetchone()[0], "Czerwony")
+        conn.close()
+
+    def test_a_car_id_in_the_address_leads_to_the_car(self):
+        self._approve("autoplac", "rsq3-autoplac", plate="SD3097N")
+        with self.client.session_transaction() as sess:
+            sess["logged_in"] = True
+        conn = db.get_db()
+        car_id = conn.execute("SELECT car_id FROM vehicles WHERE vin='WUAZZZ8U5HR900489'").fetchone()[0]
+        conn.close()
+        for address in (str(car_id), f"%23{car_id}"):
+            r = self.client.get(f"/vehicle/{address}")
+            self.assertEqual(r.status_code, 302, address)
+            self.assertTrue(r.headers["Location"].endswith("/vehicle/WUAZZZ8U5HR900489"))
+        self.assertEqual(self.client.get("/vehicle/999999").status_code, 404)
+
 if __name__ == '__main__':
     unittest.main()
