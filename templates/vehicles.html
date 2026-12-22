@@ -141,9 +141,9 @@
         </a>
         <span class="fs-5 fw-bold text-nowrap ms-2" style="color: #1d4ed8;">
           {% if v.min_price and v.max_price and v.min_price != v.max_price %}
-            {{ "{:,.0f}".format(v.min_price) }} - {{ "{:,.0f} PLN".format(v.max_price) }}
+            {{ v.min_price|num }} - {{ v.max_price|num ~ " PLN" }}
           {% elif v.min_price %}
-            {{ "{:,.0f} PLN".format(v.min_price) }}
+            {{ v.min_price|num ~ " PLN" }}
           {% else %}
             — PLN
           {% endif %}

@@ -151,7 +151,7 @@
             </div>
             {% if r.latest_price_pln %}
             <div class="small fw-semibold text-primary" style="font-size: 0.8rem;">
-              {{ "{:,}".format(r.latest_price_pln) }} PLN
+              {{ r.latest_price_pln|num }} PLN
             </div>
             {% endif %}
           </td>
@@ -197,14 +197,14 @@
           <td>
             {% if r.odometer_rollback %}
             <div class="fw-bold text-danger font-monospace">
-              {{ "{:,}".format(r.last_odometer_km) }} km
+              {{ r.last_odometer_km|num }} km
             </div>
             <span class="badge bg-danger text-white mt-1" style="font-size: 0.7rem;">
-              Cofnięty: -{{ "{:,}".format(r.rollback_diff_km) }} km
+              Cofnięty: -{{ r.rollback_diff_km|num }} km
             </span>
             {% elif r.last_odometer_km %}
             <div class="fw-bold text-dark font-monospace">
-              {{ "{:,}".format(r.last_odometer_km) }} km
+              {{ r.last_odometer_km|num }} km
             </div>
             <div class="text-muted small" style="font-size: 0.72rem;">
               {{ r.last_odometer_date or '' }}

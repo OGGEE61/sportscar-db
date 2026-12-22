@@ -99,14 +99,14 @@ class TestSameFlagsEverywhere(unittest.TestCase):
             self.assertNotIn("Brak tablicy", block, path)   # no Polish plate expected
             self.assertNotIn("bez CEPiK", block, path)      # nothing to look up
         models = self.client.get("/models?model=m5_f90").get_data(as_text=True)
-        self.assertNotIn("90,000 km", models)               # its mileage is not in the averages
+        self.assertNotIn('text-dark">90 000 km</div>', models)   # its mileage is not in the averages
 
     def test_a_plate_means_it_was_brought_in(self):
         self.add_overseas(plate="WI12345")
         block = self.overseas_block(self.flags_on("/vehicles"))
         self.assertIn("WI12345", block)
         self.assertNotIn("W USA", block)
-        self.assertIn("90,000 km", self.client.get("/models?model=m5_f90").get_data(as_text=True))
+        self.assertIn('text-dark">90 000 km</div>', self.client.get("/models?model=m5_f90").get_data(as_text=True))
 
     def test_no_plate_reveal_for_a_car_still_abroad(self):
         self.add_overseas()
@@ -193,3 +193,13 @@ class TestSameFlagsEverywhere(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDisplayFilters(unittest.TestCase):
+    def test_numbers_the_polish_way_and_gearboxes_in_polish(self):
+        from webapp import gearbox, thousands
+        self.assertEqual(thousands(116999), "116 999")
+        self.assertEqual(thousands(193114.4), "193 114")
+        self.assertIsNone(thousands(None))
+        self.assertEqual([gearbox(v) for v in ("automatic", "Automatyczna", "manual", "semi-auto", "CVT")],
+                         ["automat", "automat", "manual", "półautomat", "CVT"])

@@ -146,13 +146,13 @@
   <div class="col-6 col-md-4 col-lg-2">
     <div class="kpi-card p-3 h-100" style="border-left: 3px solid #1d4ed8 !important;">
       <div class="small text-muted mb-1">Średnia cena</div>
-      <div class="fs-4 fw-bold" style="color: #1d4ed8;">{{ "{:,.0f} zł".format(stats.avg_price) if stats.avg_price else "—" }}</div>
+      <div class="fs-4 fw-bold" style="color: #1d4ed8;">{{ stats.avg_price|num ~ " zł" if stats.avg_price else "—" }}</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-lg-2">
     <div class="kpi-card p-3 h-100" style="border-left: 3px solid #2563eb !important;">
       <div class="small text-muted mb-1">Mediana ceny</div>
-      <div class="fs-4 fw-bold" style="color: #2563eb;">{{ "{:,.0f} zł".format(stats.median_price) if stats.median_price else "—" }}</div>
+      <div class="fs-4 fw-bold" style="color: #2563eb;">{{ stats.median_price|num ~ " zł" if stats.median_price else "—" }}</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-lg-2">
@@ -160,7 +160,7 @@
       <div class="small text-muted mb-1">Zakres cen</div>
       <div class="fs-5 fw-bold text-dark">
         {% if stats.min_price and stats.max_price %}
-        {{ "{:,.0f}k".format(stats.min_price/1000) }} – {{ "{:,.0f}k zł".format(stats.max_price/1000) }}
+        {{ (stats.min_price/1000)|num ~ "k" }} – {{ (stats.max_price/1000)|num ~ "k zł" }}
         {% else %}—{% endif %}
       </div>
     </div>
@@ -168,13 +168,13 @@
   <div class="col-6 col-md-4 col-lg-2">
     <div class="kpi-card p-3 h-100" style="border-left: 3px solid #93c5fd !important;">
       <div class="small text-muted mb-1">Średni przebieg</div>
-      <div class="fs-4 fw-bold text-dark">{{ "{:,.0f} km".format(stats.avg_mileage) if stats.avg_mileage else "—" }}</div>
+      <div class="fs-4 fw-bold text-dark">{{ stats.avg_mileage|num ~ " km" if stats.avg_mileage else "—" }}</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-lg-2">
     <div class="kpi-card p-3 h-100" style="border-left: 3px solid #cbd5e1 !important;">
       <div class="small text-muted mb-1">Mediana przebiegu</div>
-      <div class="fs-4 fw-bold text-dark">{{ "{:,.0f} km".format(stats.median_mileage) if stats.median_mileage else "—" }}</div>
+      <div class="fs-4 fw-bold text-dark">{{ stats.median_mileage|num ~ " km" if stats.median_mileage else "—" }}</div>
     </div>
   </div>
 </div>
