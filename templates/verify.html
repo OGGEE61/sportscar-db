@@ -103,7 +103,7 @@
 
     {% if issue == 'cepik_damage' and c.marks %}
     <div class="verify-detail small">
-      {% for damage in c.marks %}<div>CEPiK, szkoda istotna {{ damage }}</div>{% endfor %}
+      {% for damage in c.marks %}<div>CEPiK: {{ damage }}</div>{% endfor %}
     </div>
     {% endif %}
     {% if issue == 'marked' and c.marks %}

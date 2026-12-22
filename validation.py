@@ -181,6 +181,21 @@ def is_dealer_new(year, mileage_km, first_registration_date=None, on=None) -> bo
     return bool(year) and year >= on.year
 
 
+# CEPiK events telling of a damage: a major damage an insurer paid ("Powstanie szkody istotnej"), or an
+# additional technical inspection ordered after an accident. That inspection's kind reads "Uczestniczył w
+# wypadku lub narusza wym. ochr. środowiska", so it can be an emissions matter too: a person checks it.
+CEPIK_DAMAGE_KINDS = {"szkoda-istotna": "szkoda istotna",
+                      "badanie-techniczne-dodatkowe": "dodatkowe badanie techniczne po wypadku"}
+
+
+def is_cepik_damage_event(event) -> bool:
+    if not isinstance(event, dict) or event.get("type") not in CEPIK_DAMAGE_KINDS:
+        return False
+    if event["type"] == "szkoda-istotna":
+        return True
+    return any("wypadk" in str(d.get("value") or "").lower() for d in event.get("details") or [] if isinstance(d, dict))
+
+
 # VAG / VAD: G-Class built in Graz, Austria (Steyr-Daimler-Puch / Magna Steyr)
 MERCEDES_WMI = ("WDB", "WDC", "WDD", "WDF", "W1K", "W1N", "W1V", "4JG", "55S", "VAG", "VAD")
 

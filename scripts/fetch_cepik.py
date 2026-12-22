@@ -348,12 +348,13 @@ def detect_rollback(conn, vin: str, last_cepik_km: Optional[int]):
 
 
 def major_damage(events_json) -> int:
-    """1 when the report's events list a major damage ("Powstanie szkody istotnej")."""
+    """1 when the report's events tell of a damage (validation.is_cepik_damage_event)."""
+    from validation import is_cepik_damage_event
     try:
         events = json.loads(events_json or "[]")
     except (TypeError, ValueError):
         return 0
-    return int(any(isinstance(e, dict) and e.get("type") == "szkoda-istotna" for e in events))
+    return int(any(is_cepik_damage_event(e) for e in events))
 
 
 def save_cepik_report(report: Dict[str, Any], conn) -> bool:

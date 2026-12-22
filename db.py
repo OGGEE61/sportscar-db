@@ -1113,6 +1113,23 @@ def init_db():
     db.execute("DROP TRIGGER IF EXISTS trg_vehicles_plate_verifies_upd")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(41,'verified_needs_more_than_a_plate')")
 
+    # ── Migration 42: an inspection after an accident counts as a CEPiK damage ─
+    # major_damage was set only for "Powstanie szkody istotnej"; the additional technical inspection
+    # ordered after an accident (validation.is_cepik_damage_event) now puts the car on "Szkoda w CEPiK,
+    # bez wpisu" too. Reports saved before are flagged once here.
+    if not db.execute("SELECT 1 FROM schema_migrations WHERE version = 42").fetchone():
+        import json
+        from validation import is_cepik_damage_event
+        for r in db.execute("SELECT vin, events_json FROM cepik_reports WHERE major_damage = 0 "
+                            "AND events_json LIKE '%badanie-techniczne-dodatkowe%'").fetchall():
+            try:
+                events = json.loads(r["events_json"] or "[]")
+            except ValueError:
+                continue
+            if any(is_cepik_damage_event(e) for e in events):
+                db.execute("UPDATE cepik_reports SET major_damage = 1 WHERE vin = ?", (r["vin"],))
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(42,'cepik_accident_inspection')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()

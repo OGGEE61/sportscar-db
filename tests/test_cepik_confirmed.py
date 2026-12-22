@@ -190,6 +190,12 @@ class TestRefresh(CepikConfirmedTest):
 MAJOR_DAMAGE = {"date": "2021-05-03", "name": "Powstanie szkody istotnej", "type": "szkoda-istotna",
                 "details": [{"name": "Nazwa ubezpieczyciela", "value": "HESTIA", "additionalInformation": []},
                             {"name": "Kategorie", "value": "Uszkodzenie elementów układu nośnego", "additionalInformation": []}]}
+ACCIDENT_INSPECTION = {"date": "2026-08-27", "name": "Dodatkowe badanie techniczne", "type": "badanie-techniczne-dodatkowe",
+                       "details": [{"name": "Wynik badania", "value": "pozytywny", "additionalInformation": []},
+                                   {"name": "Rodzaj badania", "value": "Uczestniczył w wypadku lub narusza wym. ochr. środowiska",
+                                    "additionalInformation": []}]}
+ROUTINE_INSPECTION = {"date": "2026-08-27", "name": "Dodatkowe badanie techniczne", "type": "badanie-techniczne-dodatkowe",
+                      "details": [{"name": "Rodzaj badania", "value": "Po zmianach konstrukcyjnych", "additionalInformation": []}]}
 FIRST_REGISTRATION = {"date": "2018-03-14", "name": "Pierwsza rejestracja", "type": "pierwsza-rejestracja", "details": []}
 
 
@@ -219,10 +225,30 @@ class TestCepikDamageTab(CepikConfirmedTest):
         self.save([FIRST_REGISTRATION])
         self.assertEqual(self.tab(), {})
         self.save([FIRST_REGISTRATION, MAJOR_DAMAGE])
-        self.assertEqual(self.tab(), {CAR: ["2021-05-03: HESTIA, Uszkodzenie elementów układu nośnego"]})
+        self.assertEqual(self.tab(), {CAR: ["szkoda istotna 2021-05-03: HESTIA, Uszkodzenie elementów układu nośnego"]})
         page = self.client.get("/verify?issue=cepik_damage").get_data(as_text=True)
         self.assertIn("Szkoda w CEPiK, bez wpisu", page)
         self.assertIn("HESTIA, Uszkodzenie elementów układu nośnego", page)
+
+    def test_an_inspection_after_an_accident_is_listed_too(self):
+        self.approve_ad("1", "2018-03-14")
+        self.save([FIRST_REGISTRATION, ROUTINE_INSPECTION])
+        self.assertEqual(self.tab(), {})
+        self.save([FIRST_REGISTRATION, ACCIDENT_INSPECTION])
+        self.assertEqual(self.tab(), {CAR: ["dodatkowe badanie techniczne po wypadku 2026-08-27: "
+                                            "Uczestniczył w wypadku lub narusza wym. ochr. środowiska"]})
+
+    def test_the_migration_flags_inspections_saved_before_it(self):
+        self.approve_ad("1", "2018-03-14")
+        self.save([ACCIDENT_INSPECTION])
+        conn = db.get_db()
+        conn.execute("UPDATE cepik_reports SET major_damage = 0")
+        conn.execute("DELETE FROM schema_migrations WHERE version = 42")
+        conn.commit()
+        conn.close()
+        self.assertEqual(self.tab(), {})
+        db.init_db()
+        self.assertEqual(list(self.tab()), [CAR])
 
     def test_a_damage_history_entry_takes_it_off(self):
         from webapp.services.verification import add_condition_report

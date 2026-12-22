@@ -5,7 +5,7 @@ import json
 from datetime import datetime
 
 from db import parse_car_id, real_vin_sql
-from validation import NOT_IMPORTED, is_valid_first_registration_date
+from validation import CEPIK_DAMAGE_KINDS, NOT_IMPORTED, is_cepik_damage_event, is_valid_first_registration_date
 
 
 def damage_marks(conn, vin):
@@ -207,7 +207,7 @@ VERIFY_ISSUES = {
                                                       AND pv.data_checked_at IS NULL
                                                       AND NOT EXISTS (SELECT 1 FROM condition_reports cr
                                                                       WHERE cr.vin = pp.vin AND cr.accident_free = 0)"""),
-    # CEPiK lists a major damage ("Powstanie szkody istotnej") the damage history does not have
+    # CEPiK tells of a damage (a major damage, an inspection after an accident) the damage history does not have
     "cepik_damage": ("Szkoda w CEPiK, bez wpisu", """SELECT r.vin FROM cepik_reports r JOIN vehicles rv ON rv.vin = r.vin
                                                      WHERE r.major_damage = 1 AND rv.data_checked_at IS NULL
                                                        AND NOT EXISTS (SELECT 1 FROM condition_reports cr
@@ -358,10 +358,19 @@ def decide_past_damage(conn, vin, action):
 
 
 def cepik_damage_events(events_json):
-    """The major damages ("Powstanie szkody istotnej") a CEPiK report lists, as "date: insurer, categories"."""
+    """The damages a CEPiK report tells of (validation.is_cepik_damage_event), as
+    "kind date: details" (a major damage's insurer and categories, an inspection's kind)."""
     try:
         events = json.loads(events_json or "[]")
     except ValueError:
         return []
-    return [f"{e.get('date') or '?'}: " + (", ".join(d.get("value") or "" for d in e.get("details") or []) or "bez szczegółów")
-            for e in events if isinstance(e, dict) and e.get("type") == "szkoda-istotna"]
+    out = []
+    for e in events:
+        if not is_cepik_damage_event(e):
+            continue
+        details = [d for d in e.get("details") or [] if isinstance(d, dict)]
+        if e["type"] != "szkoda-istotna":
+            details = [d for d in details if "wypadk" in str(d.get("value") or "").lower()]
+        out.append(f"{CEPIK_DAMAGE_KINDS[e['type']]} {e.get('date') or '?'}: "
+                   + (", ".join(str(d.get("value") or "") for d in details) or "bez szczegółów"))
+    return out
