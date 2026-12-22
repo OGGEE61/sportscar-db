@@ -72,6 +72,24 @@ class TestEquipment(unittest.TestCase):
         self.assertEqual([i["vin"] for i in sl.shortlist([poor, rich], sort="equipment")["items"]], ["RICH", "POOR"])
 
 
+class TestFlags(unittest.TestCase):
+    def test_the_markers_are_asked_for_in_chunks_small_enough_for_d1(self):
+        from webapp.services import deals
+
+        class Conn:
+            def __init__(self):
+                self.sizes = []
+
+            def execute(self, sql, params):
+                self.sizes.append(len(params))
+                return mock.Mock(fetchall=lambda: [{"vin": v, "flag_ad": "active"} for v in params])
+        conn = Conn()
+        items = [{"vin": f"V{i:03d}"} for i in range(122)]
+        shown = deals.add_flags(conn, items)
+        self.assertEqual(conn.sizes, [50, 50, 22])
+        self.assertTrue(all(d["flag_ad"] == "active" for d in shown) and len(shown) == 122)
+
+
 class TestPage(unittest.TestCase):
     def setUp(self):
         db.DB_PATH = TEST_DB_PATH
