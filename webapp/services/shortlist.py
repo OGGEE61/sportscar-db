@@ -9,6 +9,7 @@ from the ad's equipment list, title and the start of its description by looking 
 (EQUIPMENT); more of them, higher on the page.
 """
 import re
+from datetime import datetime, timezone
 
 from validation import OVERSEAS_ORIGINS
 from webapp.helpers import damaged_ad_sql
@@ -16,7 +17,8 @@ from webapp.helpers import damaged_ad_sql
 MAX_KM = 100000
 PRICE_WISH = 250000          # what the user wants to pay at most
 PRICE_SHOW = 275000          # shown too, marked: the price may come down
-SORTS = ("new", "equipment", "price")
+SORTS = ("new", "oldest", "equipment", "price")
+PAGE_SIZE = 30                # ads per load: one query for their markers, a light page
 LOOKBACK_DAYS = 30           # an ad not seen for this long is gone, whatever its last sighting said
 DESCRIPTION_CHARS = 1500
 
@@ -137,6 +139,15 @@ def equipment_of(item):
     return [label for label, pattern in EQUIPMENT if re.search(pattern, text, re.I)], list(dict.fromkeys(signs))
 
 
+def age_days(stamp, now=None):
+    """Whole days since a 'YYYY-MM-DD HH:MM:SS' UTC stamp (the ad's first sighting), or None."""
+    try:
+        now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+        return max(0, (now - datetime.strptime(stamp[:19], "%Y-%m-%d %H:%M:%S")).days)
+    except (TypeError, ValueError):
+        return None
+
+
 def shortlist(listings, model="all", sort="new"):
     """{"items", "counts" per model, "left_out" (ads within the price and mileage left out for a damage
     or an origin), "total"} for the chosen model chip and sort. An ad without a mileage stays, marked."""
@@ -159,8 +170,13 @@ def shortlist(listings, model="all", sort="new"):
             continue
         options, signs = equipment_of(item)
         items.append(dict(item, model_key=key, options=options, signs=signs, score=len(options) + len(signs),
-                          haggle=item["price_pln"] > PRICE_WISH))
-    order = {"new": lambda d: d["listed_at"] or "", "equipment": lambda d: (d["score"], d["listed_at"] or ""),
-             "price": lambda d: -d["price_pln"]}[sort if sort in SORTS else "new"]
-    items.sort(key=order, reverse=True)
+                          haggle=item["price_pln"] > PRICE_WISH, age_days=age_days(item["listed_at"])))
+    sort = sort if sort in SORTS else "new"
+    # Longest listed first = the oldest first sighting; an ad with no known start goes last either way
+    known = [d for d in items if d["listed_at"]]
+    unknown = [d for d in items if not d["listed_at"]]
+    keys = {"new": lambda d: d["listed_at"], "oldest": lambda d: d["listed_at"],
+            "equipment": lambda d: (d["score"], d["listed_at"]), "price": lambda d: d["price_pln"]}
+    known.sort(key=keys[sort], reverse=sort != "oldest")
+    items = known + unknown
     return {"items": items, "counts": counts, "left_out": hidden, "total": sum(counts.values())}

@@ -33,27 +33,37 @@ def _listings():
 def _choices(args):
     model = args.get("model") if args.get("model") in shortlist.WATCH_KEYS else "all"
     sort = args.get("sort") if args.get("sort") in shortlist.SORTS else "new"
-    return model, sort
+    try:
+        page = max(1, int(args.get("page", 1)))
+    except ValueError:
+        page = 1
+    return model, sort, page
 
 
 @bp.route("/dla-mnie")
 def shortlist_page():
     """Page shell only: the list loads from /api/dla-mnie."""
-    model, sort = _choices(request.args)
+    model, sort, _ = _choices(request.args)
     return render_template("shortlist.html", model=model, sort=sort, watch=shortlist.WATCH)
 
 
 @bp.route("/api/dla-mnie")
 def shortlist_list():
-    model, sort = _choices(request.args)
+    """One page of PAGE_SIZE ads (the first one with the summary); the markers of only those cars are asked for."""
+    model, sort, page = _choices(request.args)
     result = shortlist.shortlist(_listings(), model, sort)
+    start = (page - 1) * shortlist.PAGE_SIZE
+    shown = result["items"][start:start + shortlist.PAGE_SIZE]
     conn = get_db()
     try:
-        result["items"] = deals.add_flags(conn, result["items"])
+        shown = deals.add_flags(conn, shown)
     finally:
         conn.close()
-    resp = make_response(render_template("_shortlist_list.html", **result, model=model, sort=sort, watch=shortlist.WATCH,
-                                         max_km=shortlist.MAX_KM, price_wish=shortlist.PRICE_WISH,
-                                         price_show=shortlist.PRICE_SHOW))
+    remaining = max(0, len(result["items"]) - start - len(shown))
+    template = "_shortlist_list.html" if page == 1 else "_shortlist_cards.html"
+    resp = make_response(render_template(template, **dict(result, items=shown), found=len(result["items"]),
+                                         remaining=remaining, next_page=page + 1, model=model, sort=sort,
+                                         watch=shortlist.WATCH, max_km=shortlist.MAX_KM,
+                                         price_wish=shortlist.PRICE_WISH, price_show=shortlist.PRICE_SHOW))
     resp.headers["Cache-Control"] = "private, max-age=60"
     return resp

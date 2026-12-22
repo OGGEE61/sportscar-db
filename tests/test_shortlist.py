@@ -56,6 +56,22 @@ class TestWhich(unittest.TestCase):
         self.assertEqual(([i["vin"] for i in result["items"]], result["counts"]["m340i"], result["counts"]["x3"]), (["B"], 1, 1))
 
 
+class TestAge(unittest.TestCase):
+    def test_days_since_the_first_sighting(self):
+        from datetime import datetime
+        now = datetime(2026, 12, 22, 12, 0, 0)
+        self.assertEqual(sl.age_days("2026-12-22 08:00:00", now), 0)
+        self.assertEqual(sl.age_days("2026-12-01 08:00:00", now), 21)
+        self.assertIsNone(sl.age_days(None, now))
+
+    def test_the_longest_listed_come_first_and_unknown_starts_go_last(self):
+        ads = [ad("NEW", listed_at="2026-12-20 10:00:00"), ad("OLD", listed_at="2026-11-01 10:00:00"),
+               ad("NONE", listed_at=None), ad("MID", listed_at="2026-12-01 10:00:00")]
+        order = lambda sort: [i["vin"] for i in sl.shortlist(ads, sort=sort)["items"]]
+        self.assertEqual(order("oldest"), ["OLD", "MID", "NEW", "NONE"])
+        self.assertEqual(order("new"), ["NEW", "MID", "OLD", "NONE"])
+
+
 class TestEquipment(unittest.TestCase):
     def test_options_and_signs_are_read_from_the_ad(self):
         item = ad(equipment="Head-Up, Harman Kardon, dach panoramiczny, skóra Vernasca", description="Bezwypadkowy, serwis ASO",
@@ -113,6 +129,24 @@ class TestPage(unittest.TestCase):
         for suffix in ("", "-shm", "-wal"):
             if os.path.exists(TEST_DB_PATH + suffix):
                 os.remove(TEST_DB_PATH + suffix)
+
+    def test_the_list_comes_in_pages_and_the_next_one_has_no_summary(self):
+        conn = db.get_db()
+        conn.execute("INSERT INTO vehicles (vin, make, model, variant, year, power_hp, model_id) VALUES ('WBA00000000000002', 'BMW', 'Seria 3', 'M340i G20', 2021, 374, 'm340i_g20')")
+        conn.execute("INSERT INTO pending_listings (source, source_listing_id, status, vin) VALUES ('otomoto', 'a2', 'approved', 'WBA00000000000002')")
+        conn.execute("INSERT INTO listing_observations (vin, source, source_listing_id, source_url, price_pln, mileage_km) "
+                     "VALUES ('WBA00000000000002', 'otomoto', 'a2', 'https://ad/a2', 210000, 30000)")
+        conn.commit()
+        conn.close()
+        with mock.patch.object(sl, "PAGE_SIZE", 1):
+            first = self.client.get("/api/dla-mnie").get_data(as_text=True)
+            second = self.client.get("/api/dla-mnie?page=2").get_data(as_text=True)
+        self.assertEqual((first.count('class="card h-100'), second.count('class="card h-100')), (1, 1))
+        self.assertIn("Pokaż więcej (1)", first)
+        self.assertIn("2 aut", first)                       # the summary counts all of them
+        self.assertNotIn("Pokaż więcej", second)
+        self.assertNotIn("pasujących do kryteriów", second)
+        self.assertIn("dziś na rynku", first + second)
 
     def test_the_shell_and_the_list(self):
         self.assertEqual(self.client.get("/dla-mnie").status_code, 200)
