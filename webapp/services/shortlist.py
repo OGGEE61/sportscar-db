@@ -27,7 +27,6 @@ WATCH = [
     {"key": "m340i", "model_id": "m340i_g20", "label": "M340i", "model": "Seria 3", "variant": "M340i G20"},
     {"key": "x3", "model_id": "x3_m40i_g01", "label": "X3 M40i", "model": "X3", "variant": "M40i G01"},
     {"key": "m240i_f22", "model_id": "m240i", "label": "M240i F22", "model": "Seria 2", "variant": "M240i", "year_to": 2021},
-    {"key": "m240i_g42", "model_id": "m240i", "label": "M240i G42", "model": "Seria 2", "variant": "M240i", "year_from": 2022},
     {"key": "m2c", "model_id": "m2_f87", "label": "M2 Competition", "model": "M2", "variant": "F87", "power_from": 405},
     {"key": "rs4", "model_id": "rs4_b9", "label": "RS4 B9", "model": "RS4", "variant": "B9 Avant"},
     {"key": "rs3", "model_id": "rs3_8v", "label": "RS3 8V FL", "model": "RS3", "variant": "8V", "year_from": 2017},
