@@ -12,7 +12,7 @@ from webapp.services import verification
 from webapp.services.photos import store_photo
 from webapp.services.plates import (REGISTERED_HINTS, card_plates, check_card_in_cepik, normalize_plate, plate_card_hints, settle_vin_status,
                                     plate_check_plan)
-from validation import MARKETS, MIN_FIRST_REGISTRATION_YEAR, ORIGIN_UNKNOWN, OVERSEAS_ORIGINS
+from validation import MARKETS, MIN_FIRST_REGISTRATION_YEAR, ORIGIN_UNKNOWN, OVERSEAS_ORIGINS, is_valid_first_registration_date
 
 bp = Blueprint("vehicles", __name__)
 
@@ -699,13 +699,20 @@ def update_status(vin):
 
 @bp.route("/vehicle/<path:vin>/update_details", methods=["POST"])
 def update_vehicle_details(vin):
+    """The "Edytuj dane auta" form. An empty year keeps the stored one (year is NOT NULL, 0 when
+    unknown); a first registration date that is no valid date stops the save with a message."""
+    first_registration = (request.form.get("first_registration_date") or "").strip() or None
+    if first_registration and not is_valid_first_registration_date(first_registration):
+        flash(f"Data pierwszej rejestracji „{first_registration}” jest niepoprawna (RRRR-MM-DD, nie z przyszłości). "
+              "Nic nie zapisano.", "danger")
+        return redirect(url_for("vehicles.vehicle_detail", vin=vin))
     conn = get_db()
     try:
         reg_plate = request.form.get("registration_plate")
         reg_plate = normalize_plate(reg_plate) or None
         conn.execute('''
             UPDATE vehicles
-            SET year = ?, body_type = ?, engine_cc = ?, engine_cyl = ?,
+            SET year = COALESCE(?, year), body_type = ?, engine_cc = ?, engine_cyl = ?,
                 power_hp = ?, drivetrain = ?, transmission = ?, color_ext = ?,
                 color_int = ?, registration_plate = ?, first_registration_date = ?,
                 vin_status = CASE WHEN vin LIKE 'UNVERIFIED%' THEN 'placeholder' ELSE vin_status END
@@ -721,13 +728,15 @@ def update_vehicle_details(vin):
             request.form.get("color_ext") or None,
             request.form.get("color_int") or None,
             reg_plate,
-            request.form.get("first_registration_date") or None,
+            first_registration,
             vin
         ))
         settle_vin_status(conn, vin)
         conn.commit()
+        flash("Zapisano dane auta.", "success")
     except Exception as e:
         print("Error updating vehicle:", e)
+        flash(f"Nie udało się zapisać danych auta: {e}", "danger")
     finally:
         conn.close()
     return redirect(url_for("vehicles.vehicle_detail", vin=vin))
