@@ -236,5 +236,18 @@ class TestSportsCarDB(unittest.TestCase):
         self.assertEqual(conn.execute("SELECT color_ext FROM vehicles WHERE vin='WUAZZZ8U5HR900489'").fetchone()[0], "Czerwony")
         conn.close()
 
+    def test_a_car_id_in_the_address_leads_to_the_car(self):
+        self._approve("autoplac", "rsq3-autoplac", plate="SD3097N")
+        with self.client.session_transaction() as sess:
+            sess["logged_in"] = True
+        conn = db.get_db()
+        car_id = conn.execute("SELECT car_id FROM vehicles WHERE vin='WUAZZZ8U5HR900489'").fetchone()[0]
+        conn.close()
+        for address in (str(car_id), f"%23{car_id}"):
+            r = self.client.get(f"/vehicle/{address}")
+            self.assertEqual(r.status_code, 302, address)
+            self.assertTrue(r.headers["Location"].endswith("/vehicle/WUAZZZ8U5HR900489"))
+        self.assertEqual(self.client.get("/vehicle/999999").status_code, 404)
+
 if __name__ == '__main__':
     unittest.main()

@@ -367,8 +367,13 @@ def vehicle_detail(vin):
     conn = get_db()
     vehicle = conn.execute("SELECT v.*, " + car_flags_sql("v") + " FROM vehicles v WHERE v.vin=?", (vin,)).fetchone()
     if not vehicle:
+        # /vehicle/2286 or /vehicle/kx7q: the car's ID, as cars are named everywhere, leads to its page
+        car_id = parse_car_id(vin)
+        found = conn.execute("SELECT vin FROM vehicles WHERE car_id = ?", (car_id,)).fetchone() if car_id else None
         conn.close()
-        return "Nie znaleziono VIN-u", 404
+        if found:
+            return redirect(url_for("vehicles.vehicle_detail", vin=found["vin"]))
+        return "Nie znaleziono auta o tym VIN-ie ani ID", 404
 
     observations = conn.execute("""
         SELECT * FROM listing_observations
