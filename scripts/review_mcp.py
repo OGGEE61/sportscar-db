@@ -17,6 +17,7 @@ import io
 import json
 import os
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -66,7 +67,12 @@ server = MCPServer(
         "entry with what you found. Polish plates only: CEPiK does not know cars on foreign plates. "
         "Every car left uncertain gets a note on the Weryfikacja page (add_review_note): what is known, "
         "what is missing, where to look; propose them with the batch like any other change, and check "
-        "list_review_notes first so as not to repeat one. Talk to the user in Polish."
+        "list_review_notes first so as not to repeat one. "
+        "To judge whether an ad is suspicious, use the statistics tools (model_stats, find_outliers, "
+        "recent_accepted, compare_car, list_models): they run on a local copy of the database, never on "
+        "production; say how old the copy is (copy_age_hours) and refresh it with refresh_stats_copy only "
+        "when the user wants current numbers. Their findings are suspicions: read the ad before calling "
+        "a price or a mileage an error. Talk to the user in Polish."
     ),
 )
 
@@ -728,6 +734,107 @@ def change_vin(car: str, new_vin: str = "") -> str:
     if new_id != row["car_id"]:
         return f"#{db.car_label(row['car_id'])} ma teraz VIN {new_vin} (nowe ID: #{db.car_label(new_id)})."
     return f"#{db.car_label(row['car_id'])} ma teraz VIN {new_vin}."
+
+
+# ── Statistics of the database (on a local copy, never on production) ────────
+
+NO_COPY = ("Nie ma lokalnej kopii bazy ({path}). Statystyki liczą się na kopii, nie na produkcji (limit odczytów D1). "
+           "Utwórz ją narzędziem refresh_stats_copy (kosztuje około 2% dziennego limitu odczytów D1).")
+
+
+def _stats(compute):
+    """JSON of compute(copy) with the copy's age, or the Polish hint when there is no copy yet."""
+    from scripts import market_stats
+    conn = market_stats.open_copy()
+    if conn is None:
+        return NO_COPY.format(path=market_stats.COPY_PATH)
+    try:
+        age = round((time.time() - os.path.getmtime(market_stats.COPY_PATH)) / 3600, 1)
+        result = compute(market_stats, conn)
+    finally:
+        conn.close()
+    if result is None:
+        return "Nie znaleziono: nic w bazie nie pasuje do zapytania."
+    return json.dumps({"copy_age_hours": age, **result} if isinstance(result, dict) else {"copy_age_hours": age, "result": result},
+                      ensure_ascii=False, indent=1)
+
+
+@server.tool(annotations=WRITE)
+def refresh_stats_copy() -> str:
+    """Make a fresh local copy of the production database for the statistics tools. Reads every row of
+    production D1 once (about 2% of its daily limit of 5 million reads): do it when the copy is old (see
+    copy_age_hours in the answers) and the user wants current numbers, not before every question. Writes
+    only a local file."""
+    from scripts import market_stats
+    from scripts.maintenance import export_d1
+    if os.getenv("DB_BACKEND", "sqlite").lower() != "d1":
+        return "Ten serwer pracuje na lokalnej bazie (DB_BACKEND nie jest d1): nie ma czego kopiować, statystyki liczą się na niej samej."
+    tmp = market_stats.COPY_PATH + ".new"
+    db.ROWS_READ.reset()
+    export_d1.export(tmp)
+    os.replace(tmp, market_stats.COPY_PATH)
+    return f"Kopia gotowa: {market_stats.COPY_PATH}. Odczytano z D1: {db.ROWS_READ.count} wierszy."
+
+
+@server.tool(annotations=READ)
+def stats_copy_status() -> str:
+    """How old the local copy used by the statistics tools is, and how many cars and active ads it holds."""
+    from scripts import market_stats
+    conn = market_stats.open_copy()
+    if conn is None:
+        return NO_COPY.format(path=market_stats.COPY_PATH)
+    try:
+        return json.dumps(market_stats.copy_info(conn), ensure_ascii=False, indent=1)
+    finally:
+        conn.close()
+
+
+@server.tool(annotations=READ)
+def list_models() -> str:
+    """Every make/model/variant in the database with its number of cars, active ads and the median price of
+    the active ads (PLN), most cars first. Use it to see which models there are and how they are named."""
+    return _stats(lambda s, c: {"models": s.list_models(c)})
+
+
+@server.tool(annotations=READ)
+def model_stats(model: str) -> str:
+    """What the database holds of a model, found by words of its make, model and variant ("m2 g87", "w124",
+    "alpina"): number of cars and active ads, price, mileage, year and power (min, 10th percentile, median,
+    90th percentile, max), origin markets, VIN statuses, fuels, how many ads are marked damaged and the
+    median price per year of manufacture. Use it to tell whether an ad's price, mileage or power fits."""
+    return _stats(lambda s, c: s.model_stats(c, model))
+
+
+@server.tool(annotations=READ)
+def find_outliers(model: str = "", limit: int = 30) -> str:
+    """Active ads that look wrong, most reasons first: a price far from the model's median (a leasing fee, a
+    typo, a wreck), a price under 15 000 zł for a car from 2010 or later, mileage missing, 0 or a stand-in
+    like 999999, a year outside 1980..next year, a power far from the model's. `model` limits it to the
+    models matching those words (all when empty). Each with its car ID, numbers and ad link. These are
+    suspicions: look at the ad (show_car) before calling anything an error."""
+    return _stats(lambda s, c: s.outliers(c, model, max(1, min(limit, 100))))
+
+
+@server.tool(annotations=READ)
+def recent_accepted(limit: int = 110) -> str:
+    """The last accepted ads (newest acceptance first) that look doubtful: numbers off the model's norm, a
+    leasing takeover or installment where the price should be, damage words, an importer's offer; with
+    whether the ad is marked damaged and how many damage entries the car has. The same checks as
+    find_outliers plus the ad's text."""
+    return _stats(lambda s, c: s.recent_accepted(c, max(1, min(limit, 500))))
+
+
+@server.tool(annotations=READ)
+def compare_car(car: str) -> str:
+    """One car against its model: where its ads' prices and mileage stand among the model's ads of the same
+    years (percentiles), its power among the model's, and the price range of the model."""
+    def compute(s, conn):
+        car_id = db.parse_car_id(str(car))
+        if car_id is None:
+            row = conn.execute("SELECT car_id FROM vehicles WHERE vin = ?", (str(car).strip().upper(),)).fetchone()
+            car_id = row["car_id"] if row else None
+        return s.compare_car(conn, car_id) if car_id is not None else None
+    return _stats(compute)
 
 
 if __name__ == "__main__":

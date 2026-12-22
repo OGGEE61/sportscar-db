@@ -1,0 +1,24 @@
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 small text-muted">
+  <span>
+    {% if found %}{{ found }} {{ "auto" if found == 1 else "aut" }}{% else %}Brak aut{% endif %}
+    pasujących do kryteriów{% if left_out %}; pominięto {{ left_out }} z powodu szkody, oferty importera lub pochodzenia z USA i Kanady{% endif %}.
+  </span>
+</div>
+
+{% if found %}
+<div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">
+  {% include "_shortlist_cards.html" %}
+</div>
+{% else %}
+<div class="text-center text-muted py-5">
+  <i class="bi bi-search fs-2 d-block mb-2"></i>
+  Brak pasujących aut. Spróbuj innego modelu.
+</div>
+{% endif %}
+
+<p class="small text-muted mt-4 mb-0">
+  Pokazuję aktywne ogłoszenia do {{ "{:,}".format(max_km).replace(",", " ") }} km i do {{ "{:,}".format(price_show).replace(",", " ") }} zł
+  (powyżej {{ "{:,}".format(price_wish).replace(",", " ") }} zł oznaczone „Do negocjacji”). Pomijam auta z oznaczeniem uszkodzonego,
+  ze szkodą w historii lub w ogłoszeniu, oferty importerów i auta z USA i Kanady. Wyposażenie rozpoznaję po opisie ogłoszenia,
+  więc auto bez opisu może wyglądać na uboższe. Jedno auto z kilku ogłoszeń pokazuję raz, po najniższej cenie.
+</p>

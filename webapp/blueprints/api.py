@@ -14,6 +14,7 @@ from webapp.regions import CITY_TO_REGION
 from webapp.services.photos import save_photo
 from webapp.services.listings import _approve_listing, becomes_car_without_vin
 from webapp.services.plates import normalize_plate, settle_vin_status
+from webapp.services.price_check import check_price
 
 bp = Blueprint("api", __name__)
 
@@ -691,6 +692,7 @@ def api_ingest_pending():
                         "WHERE source = ? AND source_listing_id = ? AND removed_at IS NOT NULL",
                         (source, sid))
                     conn.commit()
+                    check_price(conn, existing_vin, safe_float(new_price) or safe_float(old_price), existing["source_url"])
                     conn.close()
                     
                     # Optional: flag if price actually changed
@@ -756,6 +758,7 @@ def api_ingest_pending():
                     (lid,)
                 )
                 conn.commit()
+                check_price(conn, vin, safe_float(p.get("price_pln")), p.get("source_url"))
                 conn.close()
                 return jsonify({"status": "ok", "id": lid, "tag": "known_vin"})
 
@@ -766,6 +769,8 @@ def api_ingest_pending():
         if becomes_car_without_vin(listing):
             _approve_listing(conn, listing, fetch_ad=False)
             conn.commit()
+            car = conn.execute("SELECT vin FROM pending_listings WHERE id=?", (lid,)).fetchone()
+            check_price(conn, car["vin"] if car else None, listing["price_pln"], listing["source_url"])
             conn.close()
             return jsonify({"status": "ok", "id": lid, "tag": "new"})
 

@@ -30,6 +30,7 @@ Hobby limits Functions Storage to 10 GB per rolling 30 days, and every deploymen
 ## Review MCP server
 
 - [scripts/review_mcp.py](scripts/review_mcp.py) (registered in [.mcp.json](.mcp.json)) lets Claude review /plates cards with their photos, run CEPiK lookups and decide origin conflicts. It runs locally on the database `.env` points at (`DB_BACKEND=d1` is production), through the same functions as the screens. Needs `.venv/bin/pip install -r requirements-mcp.txt`.
+- Statistics tools (`list_models`, `model_stats`, `find_outliers`, `recent_accepted`, `compare_car`, in [scripts/market_stats.py](scripts/market_stats.py)) help judge which ads are suspicious. They read a local copy of the database (`local_copy.db`, or `STATS_COPY_PATH`), never production; `refresh_stats_copy` makes a fresh one (one export, about 2% of the daily D1 reads) and only on the user's request. Their findings are suspicions: read the ad before calling anything an error.
 - Its write tools (approve, reject, CEPiK lookup, date, origin, import country, damage, "Dane sprawdzone", merging cars, changing a VIN, "not the same car") change production. The user is the verifier: propose changes in batches with the evidence, and make each one only after the user has approved it.
 
 ## Pull requests

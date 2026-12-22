@@ -51,15 +51,21 @@ WHERE p.source_listing_id IS NOT NULL AND o.price_pln > 0 AND o.observed_at >= d
 """
 
 
+FLAGS_CHUNK = 50   # D1 refuses a query with more than ~100 bound variables
+
+
 def add_flags(conn, items: list) -> list:
-    """The cars' markers (webapp.helpers.car_flags_sql) for the listings shown, in one query: only
-    for these ~100 cars, not for every listing loaded as the market."""
+    """The cars' markers (webapp.helpers.car_flags_sql) for the listings shown, in a query per
+    FLAGS_CHUNK cars: only for the cars shown, not for every listing loaded as the market."""
     vins = sorted({d["vin"] for d in items})
     if not vins:
         return items
-    rows = conn.execute("SELECT v.vin, " + car_flags_sql("v") + " FROM vehicles v WHERE v.vin IN ("
-                        + ",".join("?" * len(vins)) + ")", vins).fetchall()
-    flags = {r["vin"]: dict(r) for r in rows}
+    flags = {}
+    for i in range(0, len(vins), FLAGS_CHUNK):
+        chunk = vins[i:i + FLAGS_CHUNK]
+        rows = conn.execute("SELECT v.vin, " + car_flags_sql("v") + " FROM vehicles v WHERE v.vin IN ("
+                            + ",".join("?" * len(chunk)) + ")", chunk).fetchall()
+        flags.update({r["vin"]: dict(r) for r in rows})
     return [dict(d, **flags.get(d["vin"], {})) for d in items]
 
 
