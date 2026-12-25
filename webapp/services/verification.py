@@ -229,6 +229,11 @@ def _verify_set(issue):
 _REAL = real_vin_sql("v")
 
 
+# verify_counts() is kept in app_cache under this key (webapp.services.stored_cache), at most this long
+COUNTS_KEY = "verify_counts"
+COUNTS_TTL_S = 300
+
+
 def verify_counts(conn):
     """How many cars each issue of the Weryfikacja page has, and "open" (any of VERIFY_OPEN), in one query."""
     keys = ["open", *VERIFY_ISSUES]

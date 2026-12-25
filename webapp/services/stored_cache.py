@@ -34,3 +34,15 @@ def stored(key: str, ttl_s: int, compute):
         return value
     finally:
         conn.close()
+
+
+def forget(key: str):
+    """Drop a stored value, so the next read computes it again (after a change it depends on)."""
+    conn = get_db()
+    try:
+        conn.execute("DELETE FROM app_cache WHERE key = ?", (key,))
+        conn.commit()
+    except Exception:          # table not migrated yet: nothing stored
+        pass
+    finally:
+        conn.close()

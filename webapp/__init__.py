@@ -85,6 +85,21 @@ def media_url(path):
 HEAVY_REQUEST_ROWS = 20000  # rows read by one request worth a line in the log
 
 
+def _forget_counts_after_changes(app):
+    """Any change that went through (a POST from a page, a scraper or a CEPiK lookup) drops the
+    Weryfikacja tab counters, so they are counted again on the next visit. Changes made by the review
+    MCP server outside the app wait for the counters' TTL (verification.COUNTS_TTL_S)."""
+    from flask import request
+
+    @app.after_request
+    def _forget_verify_counts(response):
+        if request.method not in ("GET", "HEAD", "OPTIONS") and response.status_code < 400:
+            from webapp.services.stored_cache import forget
+            from webapp.services.verification import COUNTS_KEY
+            forget(COUNTS_KEY)
+        return response
+
+
 def _count_rows_read(app):
     """Every response says how many rows D1 read for it (X-D1-Rows-Read), and heavy requests are
     logged with their path, so whatever eats the daily read limit (5M rows on the free plan)
@@ -144,5 +159,6 @@ def create_app() -> Flask:
         app.register_blueprint(module.bp)
 
     _count_rows_read(app)
+    _forget_counts_after_changes(app)
 
     return app
