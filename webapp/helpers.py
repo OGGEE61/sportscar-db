@@ -208,19 +208,35 @@ def _cc(text):
     return value if CC_MIN <= value <= CC_MAX else None
 
 
+def fuel_filter(args):
+    """The fuel chosen in the query string: (fuel, sql_conditions, params)."""
+    fuel = args.get("fuel", "")
+    fuel = fuel if fuel in FUELS else ""
+    return (fuel, ["v.fuel_type = ?"], [fuel]) if fuel else (fuel, [], [])
+
+
+KM_MIN, KM_MAX, KM_STEP = 0, 300000, 10000    # the /models mileage slider; a handle at the end means "no limit"
+
+
+def mileage_filter(args):
+    """The mileage range (km, from / to) chosen in the query string: (km_from, km_to), None for no limit."""
+    def bound(text):
+        try:
+            value = int(str(text or "").strip())
+        except ValueError:
+            return None
+        return value if KM_MIN < value < KM_MAX else None
+    return bound(args.get("km_from")), bound(args.get("km_to"))
+
+
 def engine_filter(args):
     """The fuel and engine size (cm3, from / to) chosen in the query string.
 
     Returns (fuel, cc_from, cc_to, sql_conditions, params). Engine size is compared rounded to
     the slider's step (100 cm3): a 2,987 cm3 engine is a "3000" and passes "from 3000". A car
     without the data does not pass a filter on it."""
-    fuel = args.get("fuel", "")
-    fuel = fuel if fuel in FUELS else ""
+    fuel, conds, params = fuel_filter(args)
     cc_from, cc_to = _cc(args.get("cc_from")), _cc(args.get("cc_to"))
-    conds, params = [], []
-    if fuel:
-        conds.append("v.fuel_type = ?")
-        params.append(fuel)
     for bound, op in ((cc_from, ">="), (cc_to, "<=")):
         if bound is not None:
             conds.append(f"v.engine_cc IS NOT NULL AND CAST(v.engine_cc / {CC_STEP}.0 + 0.5 AS INTEGER) * {CC_STEP} {op} ?")

@@ -1,4 +1,5 @@
-"""Fuel and engine size filters on /vehicles and /models, and where a car's fuel comes from."""
+"""Fuel filters on /vehicles and /models, engine size on /vehicles, mileage on /models, and where a car's
+fuel comes from."""
 import os
 import sys
 import unittest
@@ -67,7 +68,7 @@ class TestEngineFilter(unittest.TestCase):
             self.assertEqual(self.cars(f"{page}{sep}fuel=steam"), self.vins(1, 2, 3, 4, 5), page)   # unknown: ignored
 
     def test_engine_size_is_compared_in_hundreds_of_cm3(self):
-        for page in ("/vehicles", "/models?model=g_w463"):
+        for page in ("/vehicles",):
             sep = "&" if "?" in page else "?"
             # 2987 cm3 counts as 3000: it passes "from 3000"; 3199 counts as 3200 and passes "to 3200"
             self.assertEqual(self.cars(f"{page}{sep}cc_from=3000&cc_to=3200"), self.vins(1, 2), page)
@@ -75,6 +76,21 @@ class TestEngineFilter(unittest.TestCase):
             self.assertEqual(self.cars(f"{page}{sep}fuel=diesel&cc_from=3500"), self.vins(4), page)
             self.assertEqual(self.cars(f"{page}{sep}cc_to=abc"), self.vins(1, 2, 3, 4, 5), page)     # not a number: ignored
             self.assertEqual(self.cars(f"{page}{sep}cc_from=99999"), self.vins(1, 2, 3, 4, 5), page)   # outside the slider: ignored
+
+    def test_models_filter_by_mileage_not_engine_size(self):
+        conn = db.get_db()
+        for (vin, *_), km in zip(CARS, (40000, 90000, 150000, None, 210000)):
+            conn.execute("UPDATE listing_observations SET mileage_km = ? WHERE vin = ?", (km, vin))
+        conn.commit()
+        conn.close()
+        page = "/models?model=g_w463"
+        self.assertEqual(self.cars(f"{page}&cc_from=3500"), self.vins(1, 2, 3, 4, 5))       # no engine size here
+        self.assertEqual(self.cars(f"{page}&km_to=100000"), self.vins(1, 2))                 # no mileage: left out
+        self.assertEqual(self.cars(f"{page}&km_from=100000&km_to=200000"), self.vins(3))
+        self.assertEqual(self.cars(f"{page}&km_from=abc&km_to=999999"), self.vins(1, 2, 3, 4, 5))   # ignored
+        html = self.client.get(f"{page}&km_to=100000").get_data(as_text=True)
+        self.assertIn('name="km_to" value="100000"', html)                                 # the form keeps the choice
+        self.assertNotIn('name="cc_from"', html)
 
     def test_models_statistics_follow_the_filter(self):
         html = self.client.get("/models?model=g_w463&fuel=diesel").get_data(as_text=True)
