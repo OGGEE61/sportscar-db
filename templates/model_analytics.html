@@ -179,6 +179,41 @@
   </div>
 </div>
 
+<!-- How fast the ads go (webapp/services/time_to_sell.py) -->
+<div class="card shadow-sm border-0 mb-4" id="time-to-sell">
+  <div class="card-header bg-white py-3">
+    <span class="fw-bold text-dark">Jak szybko schodzą ogłoszenia</span>
+    <span class="text-muted small ms-2 d-none d-sm-inline">Szacunek: zniknięcie ogłoszenia to zwykle sprzedaż, ale sprzedający mógł je też zdjąć albo wystawić auto od nowa</span>
+  </div>
+  <div class="card-body">
+    {% if selling.enough %}
+    <div class="row g-3">
+      <div class="col-6 col-lg-3">
+        <div class="small text-muted mb-1">Ogłoszenie wisi zwykle</div>
+        <div class="fs-4 fw-bold text-dark">{{ selling.median_days }} {{ "dzień" if selling.median_days == 1 else "dni" }}</div>
+        <div class="small text-muted">mediana z {{ selling.gone }} zakończonych ogłoszeń</div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="small text-muted mb-1">Obniżało cenę przed zniknięciem</div>
+        <div class="fs-4 fw-bold text-dark">{{ selling.cut_share }}% ogłoszeń</div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="small text-muted mb-1">Obniżka u tych, które obniżały</div>
+        <div class="fs-4 fw-bold text-success">{{ "−" ~ ("%g"|format(-selling.median_cut))|replace(".", ",") ~ "%" if selling.median_cut else "—" }}</div>
+        <div class="small text-muted">mediana, od pierwszej do ostatniej ceny</div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="small text-muted mb-1">Wystawione teraz</div>
+        <div class="fs-4 fw-bold text-dark">{{ selling.live }}</div>
+        {% if selling.live_median_days is not none %}<div class="small text-muted">wiszą zwykle od {{ selling.live_median_days }} dni</div>{% endif %}
+      </div>
+    </div>
+    {% else %}
+    <div class="text-muted">Za mało zakończonych ogłoszeń ({{ selling.gone }}), żeby to policzyć.</div>
+    {% endif %}
+  </div>
+</div>
+
 <!-- Charts Row 1: Price vs Mileage & Price Distribution -->
 <div class="row g-3 mb-4">
   <!-- Scatter Plot: Price vs Mileage -->
