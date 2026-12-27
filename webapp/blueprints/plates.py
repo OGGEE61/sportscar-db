@@ -1,12 +1,14 @@
 import json
 import re
+from urllib.parse import urlencode
 
 from flask import Blueprint, jsonify, render_template, request
-from db import get_db, parse_car_id
+from db import get_db, parse_car_id, query_batch
 from webapp import invalidate_notifications
+from webapp.helpers import safe_int
 from webapp.services.plate_rules import plate_candidates
-from webapp.services.plates import (REGISTERED_HINTS, approve_plate, clear_plate, normalize_plate, plate_card_hints,
-                                    plate_check_plan, registered_rank, restore_plate)
+from webapp.services.plates import (REGISTERED_HINTS, approve_plate, build_plate_check_plan, clear_plate, normalize_plate,
+                                    plate_card_hints, plate_check_plan_queries, registered_rank, restore_plate)
 
 bp = Blueprint("plates", __name__)
 
@@ -27,22 +29,27 @@ def _photo_list(photos_json):
     return photos if isinstance(photos, list) else []
 
 
-def plate_cards(conn, status_filter):
+PLATES_PER_PAGE = 30
+
+
+def plate_cards(conn, status_filter, with_media=True):
     """The /plates cards of one status, newest first, each with its car, its listing and photos. Pending
     cards also get what the Polish plate rules make of the reading, the hints why CEPiK may not know the
     car and how many automatic CEPiK lookups are left; the cards those lookups are done with come first,
-    since they need a person. Also used by the review MCP server (scripts/review_mcp.py)."""
-    cards = conn.execute("""
-        SELECT q.id, q.listing_id, q.vin, v.car_id, q.source_url, q.photo_url, q.crop_path, 
+    since they need a person. Also used by the review MCP server (scripts/review_mcp.py).
+    with_media=False leaves out the plate crop and the photos (about 10 kB a card): the page adds them
+    to the cards it shows (add_card_media)."""
+    pending = status_filter == "pending"
+    cards, *plan_rows = query_batch(conn, [("""
+        SELECT q.id, q.listing_id, q.vin, v.car_id, q.source_url, q.photo_url,
                q.detected_plate, q.confidence, q.status, q.reviewed_plate, q.reviewed_at, q.created_at,
                COALESCE(v.make, p.make) as make,
                COALESCE(v.model, p.model) as model,
                COALESCE(v.variant, p.variant) as variant,
                COALESCE(v.year, p.year) as year,
-               p.price_pln, p.location_city, p.raw_title,
+               p.id AS ad_id, p.price_pln, p.location_city, p.raw_title,
                v.registration_plate AS car_plate,
                COALESCE(NULLIF(v.first_registration_date, ''), p.first_registration_date) AS first_reg,
-               p.photos AS photos_json,
                p.source AS listing_source,
                (SELECT MAX(p3.registered_in_pl) FROM pending_listings p3 WHERE p3.vin = q.vin) AS registered_in_pl
         FROM plate_review_queue q
@@ -58,10 +65,10 @@ def plate_cards(conn, status_filter):
           AND (p.status IS NULL OR p.status != 'rejected')
         GROUP BY q.id
         ORDER BY COALESCE(q.reviewed_at, q.created_at) DESC, q.id DESC
-    """, (status_filter,)).fetchall()
-    cards = [{**dict(c), "photos": _photo_list(c["photos_json"])} for c in cards]
-    if status_filter == "pending":
-        plan = plate_check_plan(conn)
+    """, (status_filter,)), *(plate_check_plan_queries() if pending else [])])
+    cards = [dict(c) for c in cards]
+    if pending:
+        plan = build_plate_check_plan(*plan_rows)
         for c in cards:
             card = plan.get(c["id"])
             c["hints"] = plate_card_hints(card) if card else []
@@ -72,7 +79,26 @@ def plate_cards(conn, status_filter):
             reading = normalize_plate(c["detected_plate"])
             c["reading"], c["suggested_plate"] = reading, (plate_candidates(reading)[:1] or [reading])[0]
         cards.sort(key=lambda c: (c["checks_left"] > 0, registered_rank(c["registered_in_pl"])))
+    if with_media:
+        add_card_media(conn, cards)
     return cards
+
+
+def add_card_media(conn, cards):
+    """Give the cards their plate crop (crop_path) and their listing's photos: one D1 round trip, in
+    chunks under D1's limit of bound parameters per query."""
+    ids = [c["id"] for c in cards]
+    ad_ids = sorted({c["ad_id"] for c in cards if c.get("ad_id")})
+    chunks = lambda xs: [xs[i:i + 90] for i in range(0, len(xs), 90)]
+    marks = lambda xs: ", ".join("?" * len(xs))
+    id_chunks, ad_chunks = chunks(ids), chunks(ad_ids)
+    rows = query_batch(conn, [(f"SELECT id, crop_path FROM plate_review_queue WHERE id IN ({marks(x)})", x) for x in id_chunks]
+                       + [(f"SELECT id, photos FROM pending_listings WHERE id IN ({marks(x)})", x) for x in ad_chunks])
+    crops = {r["id"]: r["crop_path"] for part in rows[:len(id_chunks)] for r in part}
+    photos = {r["id"]: r["photos"] for part in rows[len(id_chunks):] for r in part}
+    for c in cards:
+        c["crop_path"] = crops.get(c["id"])
+        c["photos"] = _photo_list(photos.get(c.get("ad_id")))
 
 
 def card_matches(card, q):
@@ -98,61 +124,35 @@ def plates_review():
     status_filter = request.args.get("status", "pending")
     if status_filter not in ("pending", "approved", "rejected"):
         status_filter = "pending"
-    
-    # Ensure table exists
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS plate_review_queue (
-            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
-            listing_id          TEXT,
-            vin                 TEXT,
-            source_url          TEXT,
-            photo_url           TEXT,
-            crop_path           TEXT,
-            detected_plate      TEXT,
-            confidence          REAL,
-            status              TEXT NOT NULL DEFAULT 'pending',
-            reviewed_plate      TEXT,
-            reviewed_at         TEXT,
-            created_at          TEXT NOT NULL DEFAULT (datetime('now'))
-        )
-    """)
-    conn.commit()
-
     q = request.args.get("q", "").strip()
-    candidates = [c for c in plate_cards(conn, status_filter) if card_matches(c, q)]
-
-    stats = {
-        "pending": conn.execute("""
-            SELECT COUNT(DISTINCT q.id) FROM plate_review_queue q
-            LEFT JOIN pending_listings p ON p.id = q.listing_id
-            WHERE q.status='pending' 
-              AND q.vin IS NOT NULL AND q.vin != '' AND q.vin NOT LIKE 'PLH%'
-              AND (p.status IS NULL OR p.status != 'rejected')
-        """).fetchone()[0],
-        "approved": conn.execute("""
-            SELECT COUNT(DISTINCT q.id) FROM plate_review_queue q
-            LEFT JOIN pending_listings p ON p.id = q.listing_id
-            WHERE q.status='approved'
-              AND q.vin IS NOT NULL AND q.vin != '' AND q.vin NOT LIKE 'PLH%'
-              AND (p.status IS NULL OR p.status != 'rejected')
-        """).fetchone()[0],
-        "rejected": conn.execute("""
-            SELECT COUNT(DISTINCT q.id) FROM plate_review_queue q
-            LEFT JOIN pending_listings p ON p.id = q.listing_id
-            WHERE q.status='rejected'
-              AND q.vin IS NOT NULL AND q.vin != '' AND q.vin NOT LIKE 'PLH%'
-              AND (p.status IS NULL OR p.status != 'rejected')
-        """).fetchone()[0],
-        "missing_plates": conn.execute("""
-            SELECT COUNT(*) FROM pending_listings 
-            WHERE (registration_plate IS NULL OR registration_plate='') 
-              AND status != 'rejected'
-              AND vin IS NOT NULL AND vin != '' AND vin NOT LIKE 'PLH%'
-              AND photos IS NOT NULL AND photos != '[]'
-        """).fetchone()[0],
-    }
+    page = max(safe_int(request.args.get("page")) or 1, 1)
+    candidates = [c for c in plate_cards(conn, status_filter, with_media=False) if card_matches(c, q)]
+    # The tabs' counts, with the same listing as the cards (the entry's, else the VIN's newest)
+    by_status, missing = query_batch(conn, [("""
+        SELECT q.status, COUNT(DISTINCT q.id) AS n FROM plate_review_queue q
+        LEFT JOIN pending_listings p ON p.id = COALESCE(q.listing_id,
+            (SELECT p2.id FROM pending_listings p2 WHERE p2.vin = q.vin ORDER BY p2.id DESC LIMIT 1))
+        WHERE q.vin IS NOT NULL AND q.vin != '' AND q.vin NOT LIKE 'PLH%'
+          AND (p.status IS NULL OR p.status != 'rejected')
+        GROUP BY q.status
+    """, None), ("""
+        SELECT COUNT(*) FROM pending_listings
+        WHERE (registration_plate IS NULL OR registration_plate='')
+          AND status != 'rejected'
+          AND vin IS NOT NULL AND vin != '' AND vin NOT LIKE 'PLH%'
+          AND photos IS NOT NULL AND photos != '[]'
+    """, None)])
+    stats = {"pending": 0, "approved": 0, "rejected": 0, **{r["status"]: r["n"] for r in by_status},
+             "missing_plates": missing[0][0]}
+    total = len(candidates)
+    pages = max((total + PLATES_PER_PAGE - 1) // PLATES_PER_PAGE, 1)
+    page = min(page, pages)
+    candidates = candidates[(page - 1) * PLATES_PER_PAGE:page * PLATES_PER_PAGE]
+    add_card_media(conn, candidates)
     conn.close()
-    return render_template("plates.html", candidates=candidates, stats=stats, status_filter=status_filter, q=q)
+    return render_template("plates.html", candidates=candidates, stats=stats, status_filter=status_filter, q=q,
+                           page=page, pages=pages, total=total,
+                           page_base="/plates?" + urlencode({"status": status_filter, **({"q": q} if q else {})}) + "&page=")
 
 
 @bp.route("/api/plates/review", methods=["POST"])

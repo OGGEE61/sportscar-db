@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_pagination.html" import pager %}
 {% block title %}Weryfikacja Tablic (CV) – SportsCar DB{% endblock %}
 
 {% block content %}
@@ -459,6 +460,7 @@
   </div>
   {% endif %}
 {% endif %}
+{{ pager(page, pages, page_base, 'Strony kart') }}
 
 <!-- Modal for editing the plate number (AI) -->
 <div class="modal fade" id="editPlateModal" tabindex="-1" aria-hidden="true">
