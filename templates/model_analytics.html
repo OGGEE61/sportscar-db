@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_engine_filter.html" import engine_fields %}
+{% from "_engine_filter.html" import fuel_field, range_slider %}
 {% block title %}{{ selected_model.name }} – Analiza rynku – SportsCar DB{% endblock %}
 
 {% block head %}
@@ -96,14 +96,16 @@
   </div>
 </div>
 
-<!-- Fuel and engine size: the whole page (statistics, charts, table) is recalculated -->
+<!-- Fuel and mileage: the whole page (statistics, charts, table) is recalculated -->
 <form class="row g-2 mb-4 align-items-center" method="get" action="/models">
   <input type="hidden" name="model" value="{{ selected_model.id }}">
   {% if with_no_vin %}<input type="hidden" name="vin" value="all">{% endif %}
-  {{ engine_fields(fuel, cc_from, cc_to, fuels, "col-6 col-md-2", "col-6 col-md-3", cc_min, cc_max, cc_step) }}
+  {{ fuel_field(fuel, fuels, "col-6 col-md-2") }}
+  {{ range_slider("km", "Przebieg", "km", "dowolny", "Przebieg z najnowszego ogłoszenia auta (auta bez podanego przebiegu znikają, gdy go ograniczysz)",
+                  km_from, km_to, km_min, km_max, km_step, "col-6 col-md-3") }}
   <div class="col-12 col-md-auto d-flex gap-2">
     <button class="btn btn-primary"><i class="bi bi-funnel"></i> Filtruj</button>
-    {% if fuel or cc_from is not none or cc_to is not none %}
+    {% if fuel or km_from is not none or km_to is not none %}
     <a href="/models?model={{ selected_model.id }}{{ '&vin=all' if with_no_vin else '' }}" class="btn btn-outline-secondary">Wyczyść</a>
     {% endif %}
   </div>

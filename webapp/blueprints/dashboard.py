@@ -6,8 +6,8 @@ from db import get_db, is_placeholder_vin, real_vin_sql
 from webapp import _inject_notifications, invalidate_notifications
 from webapp.services.stored_cache import stored
 from webapp.services.time_to_sell import ADS_SQL as TIME_TO_SELL_ADS_SQL, time_to_sell
-from webapp.helpers import (CC_MAX, CC_MIN, CC_STEP, FUELS, car_flags_sql, car_visible_sql, damage_history_sql, damaged_ad_sql, engine_filter,
-                            is_abroad, script_json, trend_line)
+from webapp.helpers import (FUELS, KM_MAX, KM_MIN, KM_STEP, car_flags_sql, car_visible_sql, damage_history_sql, damaged_ad_sql,
+                            fuel_filter, is_abroad, mileage_filter, script_json, trend_line)
 from webapp.services.d1_usage import READS_PER_DAY, rows_read_today
 from webapp.model_catalog import DEFAULT_MODEL_ID, STANDARD_MODELS, get_model
 from webapp.regions import CITY_TO_REGION, REGION_NAMES, resolve_region
@@ -369,13 +369,19 @@ def model_analytics():
         WHERE {condition} AND """ + car_visible_sql() + """
     """
     rule = current_model['where']
-    # Fuel and engine size chosen on the page: every number below (statistics, charts, table) follows
-    fuel, cc_from, cc_to, engine_conds, engine_params = engine_filter(request.args)
-    extra = "".join(f" AND {c}" for c in engine_conds)
+    # Fuel and mileage chosen on the page: every number below (statistics, charts, table) follows. The
+    # model is chosen already, so its engine size says nothing more (no engine size filter here).
+    fuel, fuel_conds, fuel_params = fuel_filter(request.args)
+    km_from, km_to = mileage_filter(request.args)
+    extra = "".join(f" AND {c}" for c in fuel_conds)
     condition = f"(v.model_id = ? OR (v.model_id IS NULL AND ({rule}))){extra}"
-    rows = conn.execute(base_sql.format(condition=condition), (current_model['id'], *engine_params)).fetchall()
+    rows = conn.execute(base_sql.format(condition=condition), (current_model['id'], *fuel_params)).fetchall()
     # Newest observation first (the page's default sort; the table headers re-sort in the browser)
     vehicles = sorted((dict(r) for r in rows), key=lambda v: v.get("observed_at") or "", reverse=True)
+    # Mileage of the car's newest priced sighting; a car without one does not pass a mileage limit
+    if km_from is not None or km_to is not None:
+        vehicles = [v for v in vehicles if v.get("mileage_km") is not None
+                    and (km_from is None or v["mileage_km"] >= km_from) and (km_to is None or v["mileage_km"] <= km_to)]
     # Cars without a VIN (ads that give none) are shown on ?vin=all. Left out by default: without a VIN
     # one car listed on two sites cannot be told from two cars, so they may count twice.
     with_no_vin = request.args.get("vin") == "all"
@@ -426,9 +432,9 @@ def model_analytics():
     counted = {v["vin"] for v in in_poland if not v.get("sold_damaged")}
     # Every ad of the model is read (about as many rows as the cars' sightings): kept for a while, the
     # numbers move with the daily scraper runs
-    selling = stored(f"time_to_sell:{current_model['id']}:{fuel}:{cc_from}:{cc_to}:{int(with_no_vin)}",
+    selling = stored(f"time_to_sell:{current_model['id']}:{fuel}:{km_from}:{km_to}:{int(with_no_vin)}",
                      TIME_TO_SELL_TTL_S, lambda: time_to_sell([dict(a) for a in conn.execute(
-                         TIME_TO_SELL_ADS_SQL.format(condition=condition), (current_model['id'], *engine_params))],
+                         TIME_TO_SELL_ADS_SQL.format(condition=condition), (current_model['id'], *fuel_params))],
                          counted))
 
     # Price vs Mileage scatter data
@@ -481,7 +487,7 @@ def model_analytics():
         "model_analytics.html",
         models=STANDARD_MODELS,
         selected_model=current_model,
-        fuel=fuel, cc_from=cc_from, cc_to=cc_to, fuels=FUELS, cc_min=CC_MIN, cc_max=CC_MAX, cc_step=CC_STEP,
+        fuel=fuel, fuels=FUELS, km_from=km_from, km_to=km_to, km_min=KM_MIN, km_max=KM_MAX, km_step=KM_STEP,
         stats=stats,
         selling=selling,
         vehicles=vehicles,
