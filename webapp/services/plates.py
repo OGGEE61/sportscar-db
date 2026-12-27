@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from itertools import chain, zip_longest
 
+from db import query_batch
 from validation import NOT_IMPORTED, is_valid_first_registration_date
 from webapp.services.plate_rules import plate_candidates, plate_kind
 
@@ -164,28 +165,34 @@ def plate_check_plan(conn, vin=None) -> dict:
     those still to ask, likeliest first, at most MAX_LOOKUPS_PER_CARD pairs in all. After the ads'
     dates come the same dates with day and month swapped, as the last guesses. With `vin`, only that
     car's cards (the car's page)."""
+    return build_plate_check_plan(*query_batch(conn, plate_check_plan_queries(vin)))
+
+
+def plate_check_plan_queries(vin=None) -> list:
+    """The reads plate_check_plan() is made from, as (sql, params): to run in one batch with others."""
     pending = "SELECT vin FROM plate_review_queue WHERE status = 'pending'" + (" AND vin = ?" if vin else "")
     args = (vin,) if vin else ()
-    cards = conn.execute(f"""
-        SELECT q.id, q.vin, q.listing_id, q.detected_plate, v.registration_plate AS car_plate, v.make, v.year,
-               v.origin_market, v.imported_from, v.first_registration_date AS car_date
-        FROM plate_review_queue q JOIN vehicles v ON v.vin = q.vin
-        WHERE q.status = 'pending' AND q.vin NOT LIKE 'PLH%' AND q.vin NOT LIKE 'UNVERIFIED%' {"AND q.vin = ?" if vin else ""}
-        ORDER BY q.id
-    """, args).fetchall()
+    return [
+        (f"""SELECT q.id, q.vin, q.listing_id, q.detected_plate, v.registration_plate AS car_plate, v.make, v.year,
+                    v.origin_market, v.imported_from, v.first_registration_date AS car_date
+             FROM plate_review_queue q JOIN vehicles v ON v.vin = q.vin
+             WHERE q.status = 'pending' AND q.vin NOT LIKE 'PLH%' AND q.vin NOT LIKE 'UNVERIFIED%' {"AND q.vin = ?" if vin else ""}
+             ORDER BY q.id""", args),
+        (f"""SELECT vin, first_registration_date FROM pending_listings
+             WHERE vin IN ({pending}) AND first_registration_date <> ''
+             ORDER BY id DESC""", args),
+        (f"SELECT vin, plate, first_registration_date FROM cepik_plate_checks WHERE vin IN ({pending})", args),
+    ]
+
+
+def build_plate_check_plan(cards, ad_date_rows, asked_rows) -> dict:
+    """plate_check_plan() from the rows of plate_check_plan_queries()."""
     ad_dates = defaultdict(list)
-    for r in conn.execute(f"""
-        SELECT vin, first_registration_date FROM pending_listings
-        WHERE vin IN ({pending}) AND first_registration_date <> ''
-        ORDER BY id DESC
-    """, args):
+    for r in ad_date_rows:
         if is_valid_first_registration_date(r["first_registration_date"]) and r["first_registration_date"] not in ad_dates[r["vin"]]:
             ad_dates[r["vin"]].append(r["first_registration_date"])
     asked = defaultdict(set)
-    for r in conn.execute(f"""
-        SELECT vin, plate, first_registration_date FROM cepik_plate_checks
-        WHERE vin IN ({pending})
-    """, args):
+    for r in asked_rows:
         asked[r["vin"]].add((r["plate"], r["first_registration_date"]))
 
     plan = {}

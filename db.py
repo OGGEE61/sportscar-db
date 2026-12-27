@@ -240,7 +240,19 @@ class D1Backend:
         payload: dict = {"sql": sql}
         if params:
             payload["params"] = list(params)
+        return self._post(payload)[0]
 
+    def execute_batch(self, statements) -> list:
+        """Run several (sql, params) statements in one request, a cursor for each in order.
+
+        D1 runs a batch as one transaction, in one round trip instead of one per statement:
+        a page's independent reads take about as long as a single query.
+        """
+        batch = [{"sql": sql.strip(), **({"params": list(params)} if params else {})} for sql, params in statements]
+        return self._post({"batch": batch}) if batch else []
+
+    def _post(self, payload: dict) -> list:
+        """POST one query or batch, with retries; a D1Cursor per statement."""
         last_exc: Exception | None = None
         for attempt in range(3):
             try:
@@ -259,25 +271,23 @@ class D1Backend:
                         # A bad query or the daily read limit: retrying only makes the page hang
                         raise D1ClientError(str(err))
                     raise err
-                resp.raise_for_status()
                 data = resp.json()
 
                 if not data.get("success"):
                     raise RuntimeError(f"D1 error: {data.get('errors')}")
 
-                stmt_result = data["result"][0]
-                if not stmt_result.get("success"):
-                    raise RuntimeError(f"D1 statement failed: {stmt_result}")
-
-                results = stmt_result.get("results") or []
-                meta = stmt_result.get("meta", {})
-                ROWS_READ.add(meta.get("rows_read") or 0)
-                last_row_id = meta.get("last_row_id")
-                changes = meta.get("changes", -1)
-                if last_row_id:
-                    self._last_row_id = last_row_id
-
-                return D1Cursor(results, lastrowid=last_row_id, rowcount=changes)
+                cursors = []
+                for stmt_result in data["result"]:
+                    if not stmt_result.get("success"):
+                        raise RuntimeError(f"D1 statement failed: {stmt_result}")
+                    meta = stmt_result.get("meta", {})
+                    ROWS_READ.add(meta.get("rows_read") or 0)
+                    last_row_id = meta.get("last_row_id")
+                    if last_row_id:
+                        self._last_row_id = last_row_id
+                    cursors.append(D1Cursor(stmt_result.get("results") or [], lastrowid=last_row_id,
+                                            rowcount=meta.get("changes", -1)))
+                return cursors
 
             except D1ClientError:
                 raise
@@ -308,6 +318,16 @@ def get_conn():
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     return conn
+
+
+def query_batch(conn, statements) -> list:
+    """The rows of each (sql, params) read, in order: one D1 round trip for all of them (each
+    query is an HTTP request there), one after another on SQLite. Only for reads that do not
+    depend on each other."""
+    statements = list(statements)
+    if hasattr(conn, "execute_batch"):
+        return [cur.fetchall() for cur in conn.execute_batch(statements)]
+    return [conn.execute(sql, params or ()).fetchall() for sql, params in statements]
 
 
 def get_db():

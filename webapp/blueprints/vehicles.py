@@ -3,7 +3,7 @@ import time
 from datetime import datetime
 from urllib.parse import urlencode
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
-from db import get_db, parse_car_id, resolve_placeholder
+from db import get_db, parse_car_id, query_batch, resolve_placeholder
 from webapp import invalidate_notifications
 from webapp.helpers import (CC_MAX, CC_MIN, CC_STEP, FUELS, NOW, WRONG_MODEL, WRONG_MODEL_NOTE, car_flags_sql, damaged_ad_sql,
                             engine_filter, safe_float, safe_int, script_json)
@@ -182,10 +182,7 @@ def _vehicles_page(favorites_only: bool):
     }
     sort_key, order_sql = sort_map.get(sort, sort_map["fav_added" if favorites_only else "last_seen"])
 
-    total = conn.execute(f"SELECT COUNT(*) FROM vehicles v{where_sql}", params).fetchone()[0]
-    pages = max((total + PER_PAGE - 1) // PER_PAGE, 1)
-    page = min(page, pages)
-    vehicles = conn.execute(f"""
+    page_sql = f"""
         WITH page AS (
             SELECT v.*, {sort_key} AS sort_key FROM vehicles v{where_sql}
             ORDER BY {order_sql} LIMIT ? OFFSET ?
@@ -215,8 +212,18 @@ def _vehicles_page(favorites_only: bool):
             GROUP BY vin
         ) o ON o.vin = p.vin
         ORDER BY {order_sql.replace("v.", "p.")}
-    """, [*params, PER_PAGE, (page - 1) * PER_PAGE]).fetchall()
-    makes    = conn.execute("SELECT DISTINCT make FROM vehicles ORDER BY make").fetchall()
+    """
+    # The count, the page and the makes in one D1 round trip; a page past the last (rare) is read again
+    count_rows, vehicles, makes = query_batch(conn, [
+        (f"SELECT COUNT(*) FROM vehicles v{where_sql}", params),
+        (page_sql, [*params, PER_PAGE, (page - 1) * PER_PAGE]),
+        ("SELECT DISTINCT make FROM vehicles ORDER BY make", None),
+    ])
+    total = count_rows[0][0]
+    pages = max((total + PER_PAGE - 1) // PER_PAGE, 1)
+    if page > pages:
+        page = pages
+        vehicles = conn.execute(page_sql, [*params, PER_PAGE, (page - 1) * PER_PAGE]).fetchall()
     conn.close()
     chosen = {k: v for k in LIST_ARGS if (v := request.args.get(k, "").strip())}
     return render_template("vehicles.html",
@@ -365,7 +372,32 @@ def vehicle_plate_card(vin):
 @bp.route("/vehicle/<path:vin>")
 def vehicle_detail(vin):
     conn = get_db()
-    vehicle = conn.execute("SELECT v.*, " + car_flags_sql("v") + " FROM vehicles v WHERE v.vin=?", (vin,)).fetchone()
+    # Every read of the page in one D1 round trip (each query is an HTTP request there)
+    (vehicle, observations, wrong_model_note, damage_marks, sold_damaged, conditions, tags, corrections,
+     orig, cepik_row, first_reg) = query_batch(conn, [
+        ("SELECT v.*, " + car_flags_sql("v") + " FROM vehicles v WHERE v.vin=?", (vin,)),
+        ("SELECT * FROM listing_observations WHERE vin=? ORDER BY observed_at DESC", (vin,)),
+        ("SELECT review_notes FROM pending_listings WHERE vin = ? AND status = 'rejected' "
+         "AND review_notes LIKE ? LIMIT 1", (vin, WRONG_MODEL_NOTE + "%")),
+        # Why the car is marked damaged (the portal's mark, or a quote from the ad), for the
+        # card that lets the user dismiss a wrong one
+        (verification.DAMAGE_MARKS_SQL, (vin,)),
+        ("SELECT 1 FROM listing_observations x WHERE x.vin = ? AND " + damaged_ad_sql("x") + " LIMIT 1", (vin,)),
+        ("SELECT * FROM condition_reports WHERE vin=? ORDER BY report_date DESC, id DESC", (vin,)),
+        ("SELECT tag, source_method, created_at FROM tags WHERE vin=?", (vin,)),
+        ("SELECT * FROM vin_correction_log WHERE old_vin=? OR new_vin=? ORDER BY created_at DESC", (vin, vin)),
+        # The newest ad's data for the rich view
+        ("""SELECT photos, equipment, raw_description,
+                   ai_summary, ai_equipment, ai_reasoning, ai_suggested_market, ai_interior_color, ai_conflict
+            FROM pending_listings WHERE vin=? ORDER BY scraped_at DESC LIMIT 1""", (vin,)),
+        ("SELECT * FROM cepik_reports WHERE vin=?", (vin,)),
+        # Whether the car can be looked up in CEPiK
+        ("""SELECT first_registration_date FROM pending_listings
+            WHERE vin=? AND first_registration_date IS NOT NULL AND first_registration_date != ''
+            ORDER BY id DESC LIMIT 1""", (vin,)),
+    ])
+    first = lambda rows: rows[0] if rows else None
+    vehicle, wrong_model_note, orig, cepik_row, first_reg = map(first, (vehicle, wrong_model_note, orig, cepik_row, first_reg))
     if not vehicle:
         # /vehicle/2286 or /vehicle/kx7q: the car's ID, as cars are named everywhere, leads to its page
         car_id = parse_car_id(vin)
@@ -374,52 +406,19 @@ def vehicle_detail(vin):
         if found:
             return redirect(url_for("vehicles.vehicle_detail", vin=found["vin"]))
         return "Nie znaleziono auta o tym VIN-ie ani ID", 404
+    conn.close()
 
-    observations = conn.execute("""
-        SELECT * FROM listing_observations
-        WHERE vin=? ORDER BY observed_at DESC
-    """, (vin,)).fetchall()
     # Hidden as a wrong model (the button at the bottom of the page): why, for the banner
     wrong_model = None
     if any(o["excluded_reason"] == WRONG_MODEL for o in observations):
-        note = conn.execute("SELECT review_notes FROM pending_listings WHERE vin = ? AND status = 'rejected' "
-                            "AND review_notes LIKE ? LIMIT 1", (vin, WRONG_MODEL_NOTE + "%")).fetchone()
-        wrong_model = (note["review_notes"][len(WRONG_MODEL_NOTE):] if note else "") or "bez opisu"
-    # Why the car is marked damaged (the portal's mark, or a quote from the ad), for the card
-    # that lets the user dismiss a wrong one
-    damage_marks = verification.damage_marks(conn, vin)
-    sold_damaged = conn.execute(
-        "SELECT 1 FROM listing_observations x WHERE x.vin = ? AND " + damaged_ad_sql("x") + " LIMIT 1", (vin,)).fetchone() is not None
-
+        wrong_model = (wrong_model_note["review_notes"][len(WRONG_MODEL_NOTE):] if wrong_model_note else "") or "bez opisu"
+    sold_damaged = bool(sold_damaged)
     ads, ungrouped = ad_summaries(observations)
-
-    conditions = conn.execute(
-        "SELECT * FROM condition_reports WHERE vin=? ORDER BY report_date DESC, id DESC", (vin,)).fetchall()
     damage_reports = [c for c in conditions if c["accident_free"] == 0]
+    # Price timeline for the chart: the observations with a price, oldest first
+    price_timeline = [{k: o[k] for k in ("observed_at", "price_pln", "source", "source_method")}
+                      for o in reversed(observations) if o["price_pln"] is not None]
 
-    tags = conn.execute("SELECT tag, source_method, created_at FROM tags WHERE vin=?", (vin,)).fetchall()
-
-    corrections = conn.execute(
-        "SELECT * FROM vin_correction_log WHERE old_vin=? OR new_vin=? ORDER BY created_at DESC",
-        (vin, vin)).fetchall()
-
-    # Price timeline for chart (all observations with price)
-    price_timeline = conn.execute("""
-        SELECT observed_at, price_pln, source, source_method
-        FROM listing_observations
-        WHERE vin=? AND price_pln IS NOT NULL
-        ORDER BY observed_at ASC
-    """, (vin,)).fetchall()
-
-    # Fetch original data for rich view
-    orig = conn.execute("""
-        SELECT photos, equipment, raw_description,
-               ai_summary, ai_equipment, ai_reasoning, ai_suggested_market, ai_interior_color, ai_conflict
-        FROM pending_listings
-        WHERE vin=?
-        ORDER BY scraped_at DESC LIMIT 1
-    """, (vin,)).fetchone()
-    
     photos = []
     equipment = []
     raw_desc = ""
@@ -446,7 +445,6 @@ def vehicle_detail(vin):
     # CEPiK report
     cepik_data = None
     try:
-        cepik_row = conn.execute("SELECT * FROM cepik_reports WHERE vin=?", (vin,)).fetchone()
         if cepik_row:
             c_dict = dict(cepik_row)
             c_dict["odometer_history"] = json.loads(c_dict["odometer_history_json"]) if c_dict.get("odometer_history_json") else []
@@ -457,15 +455,8 @@ def vehicle_detail(vin):
     except Exception:
         cepik_data = None
 
-    # Check if vehicle is eligible to fetch CEPiK
-    first_reg = conn.execute("""
-        SELECT first_registration_date FROM pending_listings 
-        WHERE vin=? AND first_registration_date IS NOT NULL AND first_registration_date != ''
-        ORDER BY id DESC LIMIT 1
-    """, (vin,)).fetchone()
     can_fetch_cepik = bool(vehicle["registration_plate"] and first_reg and first_reg["first_registration_date"])
 
-    conn.close()
     # From North America: almost always a damaged car, so its page points to the auctions. Only the
     # origin market tells: where the VIN says it was built does not (every X3 is built in the USA,
     # also those sold in Europe).
@@ -488,7 +479,7 @@ def vehicle_detail(vin):
         conditions=conditions,
         tags=tags,
         corrections=corrections,
-        price_timeline=script_json([dict(r) for r in price_timeline]),
+        price_timeline=script_json(price_timeline),
         photos=photos,
         equipment=equipment,
         raw_desc=raw_desc,

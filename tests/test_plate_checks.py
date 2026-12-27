@@ -220,3 +220,28 @@ class TestHints(PlateCheckCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPlatesPages(PlateCheckCase):
+    """/plates in pages: the tab counts all the cards, a page shows only its own, with their crop and photos."""
+
+    def test_cards_come_in_pages_with_their_media(self):
+        conn = db.get_db()
+        conn.execute("UPDATE plate_review_queue SET crop_path = 'data:image/png;base64,CROP' || id")
+        ids = [r[0] for r in conn.execute("SELECT id FROM plate_review_queue WHERE status = 'pending'")]
+        conn.commit()
+        conn.close()
+        plates = importlib.import_module("webapp.blueprints.plates")
+        seen = set()
+        with mock.patch.object(plates, "PLATES_PER_PAGE", 1):
+            for page_no in range(1, len(ids) + 1):
+                page = self.client.get(f"/plates?page={page_no}").get_data(as_text=True)
+                on_page = [i for i in ids if f'id="card-{i}"' in page]
+                self.assertEqual(len(on_page), 1)
+                self.assertIn(f"CROP{on_page[0]}", page)
+                self.assertIn(f'<div class="fs-4 fw-bold text-primary" id="stat-pending">{len(ids)}</div>', page)
+                self.assertIn(f"Strona {page_no} z {len(ids)}", page)
+                seen.update(on_page)
+            # past the last page: the last one
+            self.assertIn(f"Strona {len(ids)} z {len(ids)}", self.client.get("/plates?page=99").get_data(as_text=True))
+        self.assertEqual(seen, set(ids))

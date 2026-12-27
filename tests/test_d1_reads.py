@@ -56,6 +56,33 @@ class TestD1Backend(unittest.TestCase):
         self.assertEqual(post.call_count, 2)
 
 
+    def test_batch_is_one_request(self):
+        reply = mock.Mock(ok=True, status_code=200, text="")
+        reply.json.return_value = {"success": True, "result": [
+            {"success": True, "results": [{"a": 1}], "meta": {"rows_read": 4}},
+            {"success": True, "results": [{"b": 2}, {"b": 3}], "meta": {"rows_read": 6}}]}
+        with mock.patch.object(db._D1_SESSION, "post", return_value=reply) as post:
+            rows = db.query_batch(db.D1Backend(), [("SELECT ? AS a", (1,)), ("SELECT b FROM t", None)])
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(post.call_args.kwargs["json"], {"batch": [
+            {"sql": "SELECT ? AS a", "params": [1]}, {"sql": "SELECT b FROM t"}]})
+        self.assertEqual([[dict(r) for r in rs] for rs in rows], [[{"a": 1}], [{"b": 2}, {"b": 3}]])
+        self.assertEqual(db.ROWS_READ.count, 10)
+
+    def test_batch_with_a_failed_statement_raises(self):
+        reply = mock.Mock(ok=True, status_code=200, text="")
+        reply.json.return_value = {"success": True, "result": [
+            {"success": True, "results": [], "meta": {}}, {"success": False, "error": "no such column"}]}
+        with mock.patch.object(db._D1_SESSION, "post", return_value=reply), mock.patch.object(db.time, "sleep"):
+            with self.assertRaises(RuntimeError):
+                db.query_batch(db.D1Backend(), [("SELECT 1", None), ("SELECT nope", None)])
+
+    def test_batch_on_sqlite_runs_each_query(self):
+        conn = sqlite3.connect(":memory:")
+        self.assertEqual([[tuple(r) for r in rs] for rs in db.query_batch(conn, [("SELECT ?", (1,)), ("SELECT 2", None)])],
+                         [[(1,)], [(2,)]])
+
+
 class LocalDbCase(unittest.TestCase):
     def setUp(self):
         db.DB_PATH = TEST_DB_PATH
