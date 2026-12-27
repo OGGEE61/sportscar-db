@@ -5,6 +5,7 @@ from markupsafe import escape
 from db import get_db
 from webapp.helpers import damage_reason_sql
 from webapp.services import verification
+from webapp.services.stored_cache import stored
 from webapp.services.listings import AWAITS_REVEAL_SQL, _approve_listing, drop_cars_without_vin, has_real_vin
 from validation import IMPORT_COUNTRIES, MARKETS, ORIGIN_UNKNOWN
 
@@ -134,7 +135,8 @@ def verify():
     q = request.args.get("q", "").strip()
     page = max(request.args.get("page", 1, type=int) or 1, 1)
     conn = get_db()
-    counts = verification.verify_counts(conn)
+    # The tab counters read ~20k D1 rows: kept a few minutes, dropped after any change (webapp.__init__)
+    counts = stored(verification.COUNTS_KEY, verification.COUNTS_TTL_S, lambda: verification.verify_counts(conn))
     cars, total = verification.verify_cars(conn, issue, q, page, total=counts[issue])
     conn.close()
     pages = max((total + verification.VERIFY_PER_PAGE - 1) // verification.VERIFY_PER_PAGE, 1)
