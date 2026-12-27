@@ -73,6 +73,15 @@ class TestAge(unittest.TestCase):
         self.assertEqual(order("new"), ["NEW", "MID", "OLD", "NONE"])
 
 
+class TestPriceChange(unittest.TestCase):
+    def test_the_change_since_the_first_sighting(self):
+        self.assertEqual(sl.price_change(ad(price=190000, first_price=200000)), {"from": 200000, "pct": -5.0})
+        self.assertEqual(sl.price_change(ad(price=210000, first_price=200000)), {"from": 200000, "pct": 5.0})
+        self.assertIsNone(sl.price_change(ad(price=200000, first_price=200000)))
+        self.assertIsNone(sl.price_change(ad(price=200000, first_price=None)))
+        self.assertEqual(sl.shortlist([ad(price=190000, first_price=200000)])["items"][0]["price_change"]["pct"], -5.0)
+
+
 class TestEquipment(unittest.TestCase):
     def test_options_and_signs_are_read_from_the_ad(self):
         item = ad(equipment="Head-Up, Harman Kardon, dach panoramiczny, skóra Vernasca", description="Bezwypadkowy, serwis ASO",
@@ -157,6 +166,18 @@ class TestPage(unittest.TestCase):
         self.assertIn("199 000 zł", html)
         self.assertIn("Head-Up", html)
         self.assertIn("Brak pasujących", self.client.get("/api/dla-mnie?model=rs4").get_data(as_text=True))
+        self.assertNotIn("było ", html)                     # one price so far
+
+    def test_a_cut_price_shows_the_first_one(self):
+        conn = db.get_db()
+        conn.execute("UPDATE listing_observations SET observed_at = datetime('now', '-1 day')")
+        conn.execute("INSERT INTO listing_observations (vin, source, source_listing_id, source_url, price_pln, mileage_km) "
+                     "VALUES ('WBA00000000000001', 'otomoto', 'a1', 'https://ad/a1', 189000, 55000)")
+        conn.commit()
+        conn.close()
+        html = self.client.get("/api/dla-mnie").get_data(as_text=True)
+        self.assertIn("189 000 zł", html)
+        self.assertIn("było 199 000 zł (−5%)", html)
 
 
 if __name__ == "__main__":

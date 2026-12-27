@@ -62,6 +62,10 @@ SELECT o.vin, o.source, o.source_listing_id, o.source_url, o.title, o.price_pln,
        (SELECT f.observed_at FROM listing_observations f
         WHERE f.source = p.source AND f.source_listing_id = p.source_listing_id AND f.excluded_reason IS NULL
         ORDER BY f.observed_at LIMIT 1) AS listed_at,
+       (SELECT f.price_pln FROM listing_observations f
+        WHERE f.source = p.source AND f.source_listing_id = p.source_listing_id AND f.excluded_reason IS NULL
+          AND f.price_pln > 0
+        ORDER BY f.observed_at LIMIT 1) AS first_price,
        v.make, v.model, v.variant, v.year, v.power_hp, v.photo, v.origin_market,
        p.past_damage, p.import_offer, p.first_owner, p.registered_in_pl, p.equipment, p.ai_equipment,
        SUBSTR(p.raw_description, 1, {chars}) AS description,
@@ -147,6 +151,15 @@ def age_days(stamp, now=None):
         return None
 
 
+def price_change(item):
+    """How the ad's price moved since its first sighting: {"from": the first price, "pct": the change in
+    percent}, or None when it has not changed."""
+    first, now = item.get("first_price"), item.get("price_pln")
+    if not first or not now or first == now:
+        return None
+    return {"from": first, "pct": round((now - first) / first * 100, 1)}
+
+
 def shortlist(listings, model="all", sort="new"):
     """{"items", "counts" per model, "left_out" (ads within the price and mileage left out for a damage
     or an origin), "total"} for the chosen model chip and sort. An ad without a mileage stays, marked."""
@@ -169,7 +182,8 @@ def shortlist(listings, model="all", sort="new"):
             continue
         options, signs = equipment_of(item)
         items.append(dict(item, model_key=key, options=options, signs=signs, score=len(options) + len(signs),
-                          haggle=item["price_pln"] > PRICE_WISH, age_days=age_days(item["listed_at"])))
+                          haggle=item["price_pln"] > PRICE_WISH, age_days=age_days(item["listed_at"]),
+                          price_change=price_change(item)))
     sort = sort if sort in SORTS else "new"
     # Longest listed first = the oldest first sighting; an ad with no known start goes last either way
     known = [d for d in items if d["listed_at"]]
