@@ -4,18 +4,21 @@
 import json
 from datetime import datetime
 
-from db import parse_car_id, real_vin_sql
+from db import parse_car_id, query_batch, real_vin_sql
 from validation import CEPIK_DAMAGE_KINDS, NOT_IMPORTED, is_cepik_damage_event, is_valid_first_registration_date
+
+
+DAMAGE_MARKS_SQL = """
+    SELECT DISTINCT d.source, d.source_listing_id, d.reason, d.dismissed
+    FROM damaged_listings d JOIN listing_observations o
+      ON o.source = d.source AND o.source_listing_id = d.source_listing_id
+    WHERE o.vin = ?"""
 
 
 def damage_marks(conn, vin):
     """The car's ads marked damaged: by the portal ('portal') or by their text ('text: <quote>'), and
     whether the user dismissed the mark."""
-    return conn.execute("""
-        SELECT DISTINCT d.source, d.source_listing_id, d.reason, d.dismissed
-        FROM damaged_listings d JOIN listing_observations o
-          ON o.source = d.source AND o.source_listing_id = d.source_listing_id
-        WHERE o.vin = ?""", (vin,)).fetchall()
+    return conn.execute(DAMAGE_MARKS_SQL, (vin,)).fetchall()
 
 
 def set_damage_dismissed(conn, vin, dismissed):
@@ -271,63 +274,64 @@ def verify_cars(conn, issue="open", q="", page=1, total=None):
     from webapp.helpers import car_flags_sql
     cars_sql = _verify_set(issue)
     search, params = verify_search_sql(q)
+    page_sql = (f"""SELECT v.vin FROM vehicles v WHERE v.vin IN ({cars_sql}) AND {_REAL}{search}
+                    ORDER BY v.car_id DESC LIMIT ? OFFSET ?""",
+                (*params, VERIFY_PER_PAGE, (max(page, 1) - 1) * VERIFY_PER_PAGE))
     if total is None or search:
-        total = conn.execute(f"SELECT COUNT(*) FROM vehicles v WHERE v.vin IN ({cars_sql}) AND {_REAL}{search}",
-                             params).fetchone()[0]
-    vins = [r[0] for r in conn.execute(f"""
-        SELECT v.vin FROM vehicles v WHERE v.vin IN ({cars_sql}) AND {_REAL}{search}
-        ORDER BY v.car_id DESC LIMIT ? OFFSET ?
-    """, (*params, VERIFY_PER_PAGE, (max(page, 1) - 1) * VERIFY_PER_PAGE)).fetchall()]
+        count_rows, vin_rows = query_batch(conn, [
+            (f"SELECT COUNT(*) FROM vehicles v WHERE v.vin IN ({cars_sql}) AND {_REAL}{search}", params), page_sql])
+        total = count_rows[0][0]
+    else:
+        vin_rows = conn.execute(*page_sql).fetchall()
+    vins = [r[0] for r in vin_rows]
     if not vins:
         return [], total
     on_page = ", ".join("?" * len(vins))
-    cars = [dict(r) for r in conn.execute(f"""
-        SELECT v.vin, v.make, v.model, v.variant, v.year, v.origin_market, v.ai_suggested_market, v.ai_reasoning,
-               v.ai_conflict, v.origin_hint_market, v.origin_hint, {origin_open_sql("v")} AS has_origin, {car_flags_sql("v")},
-               (SELECT q.id FROM plate_review_queue q WHERE q.vin = v.vin AND q.status = 'pending' ORDER BY q.id DESC LIMIT 1) AS card_id,
-               (SELECT q.crop_path FROM plate_review_queue q WHERE q.vin = v.vin AND q.status = 'pending' ORDER BY q.id DESC LIMIT 1) AS card_crop,
-               (SELECT q.detected_plate FROM plate_review_queue q WHERE q.vin = v.vin AND q.status = 'pending' ORDER BY q.id DESC LIMIT 1) AS card_reading,
-               (SELECT p.source_url FROM pending_listings p WHERE p.vin = v.vin AND COALESCE(p.source_url, '') <> ''
-                ORDER BY p.id DESC LIMIT 1) AS ad_url
-        FROM vehicles v
-        WHERE v.vin IN ({on_page})
-        ORDER BY v.car_id DESC
-    """, vins).fetchall()]
-    # Each flag's set narrowed to the page: the VIN condition reaches into the set's query (its index)
-    for key in ("cepik", "damage", "marked", "past", "cepik_damage"):
-        flagged = {r[0] for r in conn.execute(
-            f"SELECT vin FROM ({VERIFY_ISSUES[key][1]}) WHERE vin IN ({on_page})", vins).fetchall()}
+    flag_keys = ("cepik", "damage", "marked", "past", "cepik_damage")
+    # What the row shows of the issue: the quotes from the ads marked damaged, the past damage the
+    # ads tell of (newest ad first), or what CEPiK says of each damage
+    marks_sql = {
+        "marked": f"""SELECT DISTINCT p.vin, d.reason FROM damaged_listings d
+                      JOIN pending_listings p ON p.source = d.source AND p.source_listing_id = d.source_listing_id
+                      WHERE d.dismissed = 0 AND p.vin IN ({on_page})""",
+        "past": f"""SELECT vin, past_damage, source_url FROM pending_listings
+                    WHERE past_damage IS NOT NULL AND vin IN ({on_page}) ORDER BY id DESC""",
+        "cepik_damage": f"SELECT vin, events_json FROM cepik_reports WHERE vin IN ({on_page})",
+    }.get(issue)
+    # The page's details, each flag's set narrowed to the page (the VIN condition reaches into the
+    # set's query, its index), notes and marks: all in one D1 round trip
+    car_rows, *flag_rows, note_rows, mark_rows = query_batch(conn, [
+        (f"""SELECT v.vin, v.make, v.model, v.variant, v.year, v.origin_market, v.ai_suggested_market, v.ai_reasoning,
+                   v.ai_conflict, v.origin_hint_market, v.origin_hint, {origin_open_sql("v")} AS has_origin, {car_flags_sql("v")},
+                   (SELECT q.id FROM plate_review_queue q WHERE q.vin = v.vin AND q.status = 'pending' ORDER BY q.id DESC LIMIT 1) AS card_id,
+                   (SELECT q.crop_path FROM plate_review_queue q WHERE q.vin = v.vin AND q.status = 'pending' ORDER BY q.id DESC LIMIT 1) AS card_crop,
+                   (SELECT q.detected_plate FROM plate_review_queue q WHERE q.vin = v.vin AND q.status = 'pending' ORDER BY q.id DESC LIMIT 1) AS card_reading,
+                   (SELECT p.source_url FROM pending_listings p WHERE p.vin = v.vin AND COALESCE(p.source_url, '') <> ''
+                    ORDER BY p.id DESC LIMIT 1) AS ad_url
+            FROM vehicles v
+            WHERE v.vin IN ({on_page})
+            ORDER BY v.car_id DESC""", vins),
+        *[(f"SELECT vin FROM ({VERIFY_ISSUES[key][1]}) WHERE vin IN ({on_page})", vins) for key in flag_keys],
+        (f"""SELECT id, vin, topic, note, ad_url, created_at FROM review_notes
+             WHERE resolved_at IS NULL AND vin IN ({on_page}) ORDER BY created_at, id""", vins),
+        *([(marks_sql, vins)] if marks_sql else []),
+    ]) + ([] if marks_sql else [[]])
+    cars = [dict(r) for r in car_rows]
+    for key, rows in zip(flag_keys, flag_rows):
+        flagged = {r[0] for r in rows}
         for c in cars:
             c[f"has_{key}"] = c["vin"] in flagged
     notes = {}
-    if cars:
-        marks = ", ".join("?" * len(cars))
-        for n in conn.execute(f"""
-            SELECT id, vin, topic, note, ad_url, created_at FROM review_notes
-            WHERE resolved_at IS NULL AND vin IN ({marks}) ORDER BY created_at, id
-        """, [c["vin"] for c in cars]):
-            notes.setdefault(n["vin"], []).append(dict(n))
+    for n in note_rows:
+        notes.setdefault(n["vin"], []).append(dict(n))
     marks = {}
-    if issue == "marked" and cars:
-        # What the marks say, for the row: the quote from the ad, or the portal's own mark
-        for m in conn.execute(f"""
-            SELECT DISTINCT p.vin, d.reason FROM damaged_listings d
-            JOIN pending_listings p ON p.source = d.source AND p.source_listing_id = d.source_listing_id
-            WHERE d.dismissed = 0 AND p.vin IN ({", ".join("?" * len(cars))})
-        """, [c["vin"] for c in cars]):
+    for m in mark_rows:
+        if issue == "marked":
             marks.setdefault(m["vin"], []).append(m["reason"])
-    if issue == "past" and cars:
-        # What the ads say, for the row: the sentence and the ad, newest ad first
-        for a in conn.execute(f"""
-            SELECT vin, past_damage, source_url FROM pending_listings
-            WHERE past_damage IS NOT NULL AND vin IN ({", ".join("?" * len(cars))}) ORDER BY id DESC
-        """, [c["vin"] for c in cars]):
-            marks.setdefault(a["vin"], []).append({"quote": a["past_damage"], "ad": a["source_url"]})
-    if issue == "cepik_damage" and cars:
-        # What CEPiK says of each damage, for the row: its date, the insurer and what was damaged
-        for r in conn.execute(f"SELECT vin, events_json FROM cepik_reports WHERE vin IN ({', '.join('?' * len(cars))})",
-                              [c["vin"] for c in cars]):
-            marks[r["vin"]] = cepik_damage_events(r["events_json"])
+        elif issue == "past":
+            marks.setdefault(m["vin"], []).append({"quote": m["past_damage"], "ad": m["source_url"]})
+        else:
+            marks[m["vin"]] = cepik_damage_events(m["events_json"])
     for c in cars:
         c["notes"] = notes.get(c["vin"], [])
         c["marks"] = marks.get(c["vin"], [])
