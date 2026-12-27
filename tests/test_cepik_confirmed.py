@@ -287,3 +287,34 @@ class TestEventsOnTheCarPage(CepikConfirmedTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCepikPage(CepikConfirmedTest):
+    """/cepik in pages of CEPIK_PER_PAGE reports; the detail window gets the parsed events, not the JSON text."""
+
+    def test_reports_come_in_pages(self):
+        vins = [f"WBS8M9C53J5L0{n:04d}" for n in range(3)]
+        for n, vin in enumerate(vins):
+            conn = db.get_db()
+            conn.execute("INSERT INTO vehicles (vin, make, model, year) VALUES (?, 'BMW', 'M3', 2018)", (vin,))
+            conn.commit()
+            conn.close()
+            self.save_report(events=[{"type": "rejestracja", "date": "2018-03-14"}], vin=vin,
+                             fetched_at=f"2026-11-1{n} 10:00:00")
+        cepik = __import__("webapp.blueprints.cepik", fromlist=["CEPIK_PER_PAGE"])
+        with mock.patch.object(cepik, "CEPIK_PER_PAGE", 2):
+            first = self.client.get("/cepik").get_data(as_text=True)
+            second = self.client.get("/cepik?page=2").get_data(as_text=True)
+        # newest report first, two a page, all three counted
+        self.assertIn(f"window.CEPIK_REPORTS['{vins[2]}']", first)
+        self.assertIn(f"window.CEPIK_REPORTS['{vins[1]}']", first)
+        self.assertNotIn(f"window.CEPIK_REPORTS['{vins[0]}']", first)
+        self.assertIn(f"window.CEPIK_REPORTS['{vins[0]}']", second)
+        self.assertIn("Strona 2 z 2", second)
+        self.assertRegex(first, r"Wyników:\s*3\s")
+        self.assertIn('"events": [{"date": "2018-03-14", "type": "rejestracja"}]', first)
+        self.assertNotIn("events_json", first)
+        with mock.patch.object(cepik, "CEPIK_PER_PAGE", 2):
+            found = self.client.get(f"/cepik?q={vins[0]}").get_data(as_text=True)
+        self.assertRegex(found, r"Wyników:\s*1\s")
+        self.assertIn(f"window.CEPIK_REPORTS['{vins[0]}']", found)
