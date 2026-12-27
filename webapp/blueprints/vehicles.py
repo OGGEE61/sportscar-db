@@ -182,10 +182,7 @@ def _vehicles_page(favorites_only: bool):
     }
     sort_key, order_sql = sort_map.get(sort, sort_map["fav_added" if favorites_only else "last_seen"])
 
-    total = conn.execute(f"SELECT COUNT(*) FROM vehicles v{where_sql}", params).fetchone()[0]
-    pages = max((total + PER_PAGE - 1) // PER_PAGE, 1)
-    page = min(page, pages)
-    vehicles = conn.execute(f"""
+    page_sql = f"""
         WITH page AS (
             SELECT v.*, {sort_key} AS sort_key FROM vehicles v{where_sql}
             ORDER BY {order_sql} LIMIT ? OFFSET ?
@@ -215,8 +212,18 @@ def _vehicles_page(favorites_only: bool):
             GROUP BY vin
         ) o ON o.vin = p.vin
         ORDER BY {order_sql.replace("v.", "p.")}
-    """, [*params, PER_PAGE, (page - 1) * PER_PAGE]).fetchall()
-    makes    = conn.execute("SELECT DISTINCT make FROM vehicles ORDER BY make").fetchall()
+    """
+    # The count, the page and the makes in one D1 round trip; a page past the last (rare) is read again
+    count_rows, vehicles, makes = query_batch(conn, [
+        (f"SELECT COUNT(*) FROM vehicles v{where_sql}", params),
+        (page_sql, [*params, PER_PAGE, (page - 1) * PER_PAGE]),
+        ("SELECT DISTINCT make FROM vehicles ORDER BY make", None),
+    ])
+    total = count_rows[0][0]
+    pages = max((total + PER_PAGE - 1) // PER_PAGE, 1)
+    if page > pages:
+        page = pages
+        vehicles = conn.execute(page_sql, [*params, PER_PAGE, (page - 1) * PER_PAGE]).fetchall()
     conn.close()
     chosen = {k: v for k in LIST_ARGS if (v := request.args.get(k, "").strip())}
     return render_template("vehicles.html",
