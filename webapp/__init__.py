@@ -39,8 +39,9 @@ def _inject_notifications():
     plates_count = 0
     try:
         conn = get_db()
+        # The bell counts only the runs that went wrong (error, partial): a successful run is no news
         row = conn.execute("""
-            SELECT (SELECT COUNT(*) FROM scraper_logs WHERE is_read = 0) AS unread,
+            SELECT (SELECT COUNT(*) FROM scraper_logs WHERE is_read = 0 AND status <> 'success') AS unread,
                    (SELECT COUNT(*) FROM plate_review_queue WHERE status = 'pending') AS plates
         """).fetchone()
         conn.close()

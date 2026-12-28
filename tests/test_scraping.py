@@ -506,13 +506,21 @@ class TestPager(ScrapingTestCase):
         self.assertRegex(first, r'page-item disabled"><a class="page-link" href="[^"]*page=0"')   # Prev disabled
         self.assertNotIn('id="page-prev"', first)
 
-    def test_logs_page_uses_it(self):
-        for i in range(250):
-            self.client.post("/api/log_run", headers=TOKEN, json={"status": "success", "message": f"m{i}", "source": "olx"})
-        html = self.client.get("/logs?page=2").get_data(as_text=True)
-        self.assertIn("Strona 2 z 3", html)
-        self.assertIn("page=3", html)
-        self.assertIn("page=1", html)
+    def test_logs_page_shows_one_day_of_runs(self):
+        conn = db.get_db()
+        for day in ("2026-12-20", "2026-12-22"):
+            conn.execute("INSERT INTO scraper_logs (run_date, status, message, source) VALUES (?, 'success', ?, 'olx')",
+                         (f"{day} 10:00:00", f"run on {day}"))
+        conn.commit()
+        conn.close()
+        newest = self.client.get("/logs").get_data(as_text=True)
+        self.assertIn("run on 2026-12-22", newest)
+        self.assertNotIn("run on 2026-12-20", newest)
+        self.assertIn("day=2026-12-20", newest)                       # the link to the older day
+        older = self.client.get("/logs?day=2026-12-20").get_data(as_text=True)
+        self.assertIn("run on 2026-12-20", older)
+        self.assertIn("day=2026-12-22", older)                        # and back to the newer one
+        self.assertIn("run on 2026-12-22", self.client.get("/logs?day=bad").get_data(as_text=True))
 
 
 class FakeResp:

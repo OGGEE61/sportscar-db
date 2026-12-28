@@ -1,9 +1,11 @@
 import os
+import re
 import time
 
 from flask import Blueprint, current_app, jsonify, make_response, redirect, render_template, request, url_for
-from db import get_db, is_placeholder_vin, real_vin_sql
+from db import get_db, is_placeholder_vin, query_batch, real_vin_sql
 from webapp import _inject_notifications, invalidate_notifications
+from webapp.services.scraper_logs import group_runs
 from webapp.services.stored_cache import stored
 from webapp.services.time_to_sell import ADS_SQL as TIME_TO_SELL_ADS_SQL, time_to_sell
 from webapp.helpers import (FUELS, KM_MAX, KM_MIN, KM_STEP, car_flags_sql, car_visible_sql, damage_history_sql, damaged_ad_sql,
@@ -14,8 +16,6 @@ from webapp.regions import CITY_TO_REGION, REGION_NAMES, resolve_region
 
 bp = Blueprint("dashboard", __name__)
 
-LOGS_PER_PAGE = 100
-LOGS_MAX_PAGES = 20
 
 
 _S3_CLIENT = None
@@ -62,7 +62,7 @@ def serve_media(filename):
 
 @bp.route("/logs")
 def logs():
-    page = max(request.args.get("page", 1, type=int) or 1, 1)
+    """One day of scraper logs, grouped into runs (services/scraper_logs.py), newest day first."""
     source = request.args.get("source", "")
     source = source if source in ("olx", "otomoto", "autoplac") else ""
     conn = get_db()
@@ -75,16 +75,20 @@ def logs():
         src_expr = f"COALESCE(source, {url_src})"
     except Exception:  # database not migrated yet (python db.py)
         src_expr = url_src
-    where, params = (f" WHERE {src_expr} = ?", [source]) if source else ("", [])
-    # Counted up to LOGS_MAX_PAGES pages: an exact count reads the whole table (thousands of rows)
-    total = conn.execute(f"SELECT COUNT(*) FROM (SELECT 1 FROM scraper_logs{where} LIMIT ?)",
-                         (*params, LOGS_PER_PAGE * LOGS_MAX_PAGES)).fetchone()[0]
-    pages = max((total + LOGS_PER_PAGE - 1) // LOGS_PER_PAGE, 1)
-    page = min(page, pages)
-    logs_data = conn.execute(
-        f"SELECT *, {src_expr} AS src FROM scraper_logs{where} ORDER BY run_date DESC LIMIT ? OFFSET ?",
-        (*params, LOGS_PER_PAGE, (page - 1) * LOGS_PER_PAGE),
-    ).fetchall()
+    newest = conn.execute("SELECT date(MAX(run_date)) FROM scraper_logs").fetchone()[0]
+    day = request.args.get("day", "")
+    day = day if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) and newest and day <= newest else newest
+    rows, older, newer = [], None, None
+    if day:
+        # Each query reads one day of rows (about 120) or one row, through idx_logs_run_date
+        rows_q, older_q, newer_q = query_batch(conn, [
+            (f"SELECT *, {src_expr} AS src FROM scraper_logs WHERE run_date >= ? AND run_date < date(?, '+1 day')",
+             (day, day)),
+            ("SELECT date(MAX(run_date)) AS d FROM scraper_logs WHERE run_date < ?", (day,)),
+            ("SELECT date(MIN(run_date)) AS d FROM scraper_logs WHERE run_date >= date(?, '+1 day')", (day,)),
+        ])
+        rows = [dict(r) for r in rows_q if not source or r["src"] == source]
+        older, newer = (q[0]["d"] if q else None for q in (older_q, newer_q))
     try:
         locks = conn.execute("SELECT locked_at, address FROM login_locks ORDER BY id DESC LIMIT 10").fetchall()
     except Exception:  # database not migrated yet
@@ -94,7 +98,8 @@ def logs():
     conn.commit()
     conn.close()
     invalidate_notifications()  # badge should drop to 0 right away
-    return render_template("logs.html", logs=logs_data, locks=locks, page=page, pages=pages, source=source)
+    return render_template("logs.html", runs=group_runs(rows), locks=locks, day=day, older=older, newer=newer,
+                           source=source)
 
 _CACHE = {}
 _CACHE_TTL = 300  # seconds; dashboard aggregates may lag the scrapers by up to 5 minutes (each miss reads ~100k rows)
