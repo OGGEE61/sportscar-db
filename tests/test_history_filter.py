@@ -105,6 +105,20 @@ class TestHistoryFilter(unittest.TestCase):
         self.assertEqual(self.cars(f"?q=%23{car_id}"), {5})
         self.assertEqual(self.cars(f"?id={car_id}"), {5})
 
+    def test_an_ad_not_seen_for_days_says_when_it_was(self):
+        conn = db.get_db()
+        conn.execute("INSERT INTO listing_observations (vin, source, source_listing_id, price_pln, observed_at) "
+                     "VALUES ('WBA00000000000005', 'otomoto', 'fresh', 150000, datetime('now', '-2 hours'))")
+        conn.execute("UPDATE listing_observations SET observed_at = datetime('now', '-3 days') "
+                     "WHERE vin = 'WBA00000000000002'")
+        conn.commit()
+        conn.close()
+        html = self.client.get("/vehicles?q=WBA00000000000002").get_data(as_text=True)
+        self.assertIn(">Aktywne ", html)                    # seen three days ago: dated
+        self.assertNotIn(">Ogłoszenie aktywne<", html)
+        html = self.client.get("/vehicles?q=WBA00000000000005").get_data(as_text=True)
+        self.assertIn(">Ogłoszenie aktywne<", html)         # seen today
+
     def test_chips_drop_one_filter_each(self):
         html = self.client.get("/vehicles?origin=europe&km_to=150000&reg_from=2019").get_data(as_text=True)
         self.assertIn('href="/vehicles?origin=europe&amp;km_to=150000"', html)      # without the registration
