@@ -3,7 +3,8 @@ from North America is presumed damaged, so for each such car without a damage en
 what the evidence says and writes the entry (or, without evidence, a note on what to check) with its
 reasoning. A person saves it with one click ("Zapisz", "Zapisz wszystkie"); nothing is saved by itself.
 
-Evidence, strongest first: a damage CEPiK lists; the ad's words of a damage (an offer of a damaged car,
+Evidence, strongest first: a damage CEPiK lists (not an extra inspection for "an accident or emissions",
+which only the note mentions); the ad's words of a damage (an offer of a damaged car,
 a damage behind it); an insurance auction; any other words of a damage (damage_mention); the portal's
 "damaged" mark; and CEPiK's purchase date in
 Poland months before the first Polish registration (the car was being repaired), more so with an extra
@@ -14,7 +15,7 @@ import re
 from datetime import date
 
 from db import query_batch
-from validation import _TAGS, damage_in_text, is_cepik_damage_event
+from validation import _TAGS, damage_in_text, is_cepik_damage_event, is_unclear_cepik_inspection
 from webapp.services.verification import (cepik_damage_events, condition_report_statement, damage_country,
                                           review_note_statement)
 
@@ -206,7 +207,8 @@ def propose(car, ads, events, marks):
     newest = ads[0] if ads else None
     base = {"country": country, "ad_url": newest["source_url"] if newest else None}
 
-    damages = [e for e in events or [] if is_cepik_damage_event(e)]
+    damages = [e for e in events or [] if is_cepik_damage_event(e) and not is_unclear_cepik_inspection(e)]
+    unclear = sorted(d for e in events or [] if is_unclear_cepik_inspection(e) and (d := _d(e.get("date"))))
     if damages:
         return {**base, "kind": "cepik", "source": "CEPiK", "report_date": (damages[0].get("date") or "")[:10] or None,
                 "text": "Według CEPiK: " + "; ".join(cepik_damage_events(json.dumps(damages))) + "."}
@@ -245,6 +247,9 @@ def propose(car, ads, events, marks):
         known = "Raport CEPiK bez daty zakupu i rejestracji w Polsce."
     else:
         known = "Brak raportu CEPiK."
+    if unclear:
+        known += (" Dodatkowe badanie techniczne " + ", ".join(_pl(d) for d in unclear)
+                  + ": wypadek albo wymogi ochrony środowiska (CEPiK ich nie rozróżnia).")
     todo = ["VIN na aukcjach Copart/IAAI"]
     if events is None:
         todo.insert(0, "tablica czeka na /plates – po zatwierdzeniu CEPiK (przerwa między zakupem a rejestracją)"

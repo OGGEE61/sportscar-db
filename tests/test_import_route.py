@@ -42,6 +42,11 @@ class TestImportCountryFromText(unittest.TestCase):
     def test_a_japanese_route_does_not_make_a_japanese_version(self):
         self.assertIsNone(resolve_market(None, "Auto sprowadzone z Japonii, piękny stan"))
         self.assertEqual(resolve_market(PORSCHE_EU, "Sprowadzony z Japonii"), "Europa")
+        # a dealer's list of the markets it imports from says nothing of this car
+        template = "Oferujemy profesjonalny import pojazdów z rynków globalnych (USA, Europa, Korea, Japonia, ZEA, Kanada, UK)."
+        self.assertIsNone(resolve_market(None, template))
+        self.assertNotEqual(resolve_market("WUAZZZFV8N1900413", template), "Zatoka Perska")
+        self.assertEqual(resolve_market(None, "Pochodzenie: Zjednoczone Emiraty Arabskie, GCC Specs"), "Zatoka Perska")
         self.assertEqual(resolve_market(None, "Wersja JDM, prawostronna"), "Japonia")
 
     def test_a_zzz_vin_does_not_make_a_european_version(self):

@@ -6,6 +6,12 @@ JAPANESE_VERSION = ["jdm", "wersja japońska", "wersji japońskiej", "rynek japo
                     "na rynek japoński", "japan spec", "japanese spec"]
 
 
+# A dealer's list of the markets it imports from ("import z rynków globalnych (USA, Europa, Korea,
+# Japonia, ZEA, Kanada, UK)"): about its business, not this car
+_MARKET = r"(?:usa|europa|europy|korea|korei|japonia|japonii|zea|uae|dubaj|emiraty|gcc|kanada|kanady|uk|chiny|chin|niemcy|niemiec)"
+_MARKET_LIST = re.compile(rf"\b{_MARKET}(?:\s*[,/]\s*(?:i\s+|oraz\s+)?{_MARKET}){{2,}}\b")
+
+
 def _says(text, words):
     return bool(re.search(r'\b(?:' + '|'.join(re.escape(w) for w in words) + r')\b', text))
 
@@ -26,7 +32,7 @@ def resolve_market(vin: str, description: str, make: str = None) -> str:
         r'\b(?:bez|żadn\w+|to\s+nie)\s+(?:usa|stan[oó]w|ameryk\w*)\b',
         r'\bnie\s+(?:z\s+|pochodzi\s+z\s+)?(?:kanad\w+|japoni\w+|szwajcari\w+)\b',
     ]
-    desc_clean = desc
+    desc_clean = _MARKET_LIST.sub(" ", desc)
     for pat in negation_patterns:
         desc_clean = re.sub(pat, " ", desc_clean)
         
