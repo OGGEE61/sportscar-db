@@ -33,6 +33,7 @@ from webapp.blueprints.plates import plate_cards, review_card
 from webapp.blueprints.review import ORIGIN_UNKNOWN, decide_import_country, decide_origin, origin_conflicts
 from webapp.services import duplicates, verification
 from webapp.services.plates import check_card_in_cepik, normalize_plate
+from webapp.helpers import LEMON_TAG
 
 MAX_PHOTOS = 10
 PHOTO_SIDE = 1280          # px, longer side: enough to read a plate, small enough for the model
@@ -460,11 +461,13 @@ def show_car(vin: str, photos: int = 4) -> list:
         cepik = conn.execute("SELECT * FROM cepik_reports WHERE vin = ?", (vin,)).fetchone()
         cards = conn.execute("SELECT id, status, detected_plate, reviewed_plate FROM plate_review_queue WHERE vin = ? "
                              "ORDER BY id DESC", (vin,)).fetchall()
+        lemon = bool(conn.execute("SELECT 1 FROM tags WHERE vin = ? AND tag = ?", (vin, LEMON_TAG)).fetchone())
     finally:
         conn.close()
     car = dict(car)
     info = {
         "id": db.car_label(car.get("car_id")), "vin": vin, "car": _car_name(car), "data_checked_at": car.get("data_checked_at"),
+        "lemon": lemon,
         "plate": {"stored": car["registration_plate"],
                   "cards": [{"status": c["status"], "photo_reading": c["detected_plate"],
                              "reviewed_plate": c["reviewed_plate"]} for c in cards]},
@@ -580,6 +583,22 @@ def mark_car_checked(vin: str, checked: bool = True) -> str:
     if not found:
         return f"Nie ma auta z VIN-em {vin}."
     return "Oznaczono: dane sprawdzone." if checked else "Cofnięto oznaczenie „Dane sprawdzone”."
+
+
+@server.tool(annotations=WRITE)
+def set_lemon(car: str, lemon: bool = True) -> str:
+    """Mark the car as a "cytrynka" (lemon): its story does not add up (ads that contradict each other, a
+    hidden import), so it may have been patched up. Shown as a badge wherever the car is listed.
+    `car`: its VIN or ID (#123). lemon=false takes the mark off. Only when the user agrees."""
+    conn = _db()
+    try:
+        vin = _car_vin(conn, car)
+        found = bool(vin) and verification.set_lemon(conn, vin, lemon)
+    finally:
+        conn.close()
+    if not found:
+        return f"Nie ma auta {car} (ani takiego VIN-u, ani ID)."
+    return "Oznaczono jako cytrynkę." if lemon else "Zdjęto cytrynkę."
 
 
 def _car_vin(conn, key):

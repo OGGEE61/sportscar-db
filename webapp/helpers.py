@@ -122,6 +122,12 @@ WRONG_MODEL_NOTE = "Nie ten model: "
 
 PHOTO_PLATE_TAGS = ("photo extracted", "AI extracted plate")
 
+# "Cytrynka" (a lemon): the user's marker for a car whose story does not add up (ads that contradict
+# each other, a hidden import), so it may have been patched up. A tag, shown as its own badge.
+LEMON_TAG = "cytrynka"
+LEMON_TITLE = ("Cytrynka: historia auta się nie zgadza (sprzeczne ogłoszenia, ukryty import), "
+               "auto mogło być klepane")
+
 
 def car_flags_sql(alias="v"):
     """SELECT columns of the markers every list shows next to a car (templates/_car_flags.html):

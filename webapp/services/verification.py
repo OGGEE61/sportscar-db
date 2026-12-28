@@ -6,6 +6,7 @@ from datetime import datetime
 
 from db import parse_car_id, query_batch, real_vin_sql
 from validation import CEPIK_DAMAGE_KINDS, NOT_IMPORTED, is_cepik_damage_event, is_valid_first_registration_date
+from webapp.helpers import LEMON_TAG
 
 
 DAMAGE_MARKS_SQL = """
@@ -66,6 +67,19 @@ def set_data_checked(conn, vin, checked):
                        (1 if checked else 0, vin))
     conn.commit()
     return bool(cur.rowcount)
+
+
+def set_lemon(conn, vin, lemon):
+    """Mark the car as a "cytrynka" (helpers.LEMON_TAG: its story does not add up, it may have been
+    patched up), or take the mark off. Returns False when there is no such car."""
+    if not conn.execute("SELECT 1 FROM vehicles WHERE vin = ?", (vin,)).fetchone():
+        return False
+    if lemon:
+        conn.execute("INSERT OR IGNORE INTO tags (vin, tag, source_method) VALUES (?, ?, 'manual')", (vin, LEMON_TAG))
+    else:
+        conn.execute("DELETE FROM tags WHERE vin = ? AND tag = ?", (vin, LEMON_TAG))
+    conn.commit()
+    return True
 
 
 def cepik_confirmed_sql(a="v"):
