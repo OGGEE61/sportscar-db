@@ -135,7 +135,8 @@ def car_flags_sql(alias="v"):
     flag_damage_country,
     flag_cepik ('ok' | 'rollback' | 'stolen' | NULL without a report), flag_rollback_km,
     flag_cepik_mismatch (CEPiK did not find the car by its VIN, plate and first registration date),
-    flag_ad ('active' while an ad is up, else when the last one disappeared; NULL without ads) and
+    flag_ad ('active' while an ad is up, else when the last one disappeared; NULL without ads),
+    flag_ad_stale (an active ad's last sighting when it is over a day old: the next scraper run may find it gone) and
     flag_tags (the car's other tags, '|'-separated; plate-from-photo, 'missing plates' and CEPiK tags are
     markers already).
     Every page that lists cars selects these, so a car is marked the same way everywhere.
@@ -161,6 +162,9 @@ def car_flags_sql(alias="v"):
                             AND fa.excluded_reason IS NULL AND fa.removed_at IS NULL) THEN 'active'
              ELSE (SELECT MAX(fa.removed_at) FROM listing_observations fa
                    WHERE fa.vin = {a}.vin AND fa.excluded_reason IS NULL) END AS flag_ad,
+        (SELECT CASE WHEN fs.observed_at < datetime('now', '-1 day') THEN fs.observed_at END
+           FROM listing_observations fs WHERE fs.vin = {a}.vin AND fs.excluded_reason IS NULL AND fs.removed_at IS NULL
+           ORDER BY fs.observed_at DESC LIMIT 1) AS flag_ad_stale,
         (SELECT GROUP_CONCAT(fg.tag, '|') FROM tags fg WHERE fg.vin = {a}.vin AND fg.tag NOT IN ({tags}, 'missing plates')
            AND LOWER(fg.tag) NOT LIKE 'cepik%') AS flag_tags"""
 

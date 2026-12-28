@@ -1,11 +1,12 @@
 import json
+import re
 import time
 from datetime import datetime
 from urllib.parse import urlencode
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
 from db import get_db, parse_car_id, query_batch, resolve_placeholder
 from webapp import invalidate_notifications
-from webapp.helpers import (CC_MAX, CC_MIN, CC_STEP, FUELS, NOW, WRONG_MODEL, WRONG_MODEL_NOTE, car_flags_sql, damaged_ad_sql,
+from webapp.helpers import (CC_MAX, CC_MIN, CC_STEP, FUELS, LEMON_TAG, NOW, WRONG_MODEL, WRONG_MODEL_NOTE, car_flags_sql, damaged_ad_sql,
                             engine_filter, safe_float, safe_int, script_json)
 from webapp.regions import CITY_TO_REGION, REGION_NAMES
 from webapp.services import verification
@@ -32,7 +33,35 @@ ORIGIN_FILTERS = {
 MILEAGE_MAX = 2_000_000
 # The query string keys of the list's filters and sort, kept by the page links
 LIST_ARGS = ("id", "q", "make", "status", "region", "source", "sort", "fuel", "cc_from", "cc_to",
-             "origin", "km_from", "km_to", "reg_from", "reg_to")
+             "origin", "km_from", "km_to", "reg_from", "reg_to", "lemon")
+VIN_STATUSES = {"verified": "Zweryfikowany", "unverified": "Niezweryfikowany", "placeholder": "Bez VIN-u", "real": "Z VIN-em"}
+SOURCES = {"otomoto": "Otomoto", "olx": "OLX", "autoplac": "Autoplac"}
+# The filters under "Więcej filtrów" (the form opens there when one of them is set)
+MORE_FILTERS = ("region", "status", "source", "fuel", "cc_from", "cc_to", "origin", "km_from", "km_to", "reg_from", "reg_to")
+
+
+def _span(lo, hi, unit=""):
+    """ "od lo", "do hi" or "lo–hi" with the unit, for a filter chip."""
+    unit = f" {unit}" if unit else ""
+    return f"{lo}–{hi}{unit}" if lo and hi else f"od {lo}{unit}" if lo else f"do {hi}{unit}"
+
+
+def active_filters(chosen):
+    """The chips above the list: (label, the query string without that filter) for each filter set."""
+    groups = [("id", f"#{chosen.get('id')}"), ("q", f"„{chosen.get('q')}”"), ("make", chosen.get("make")),
+              ("lemon", "🍋 Cytrynki"), ("region", REGION_NAMES.get(chosen.get("region"), chosen.get("region"))),
+              ("status", VIN_STATUSES.get(chosen.get("status"))), ("source", SOURCES.get(chosen.get("source"))),
+              ("fuel", FUELS.get(chosen.get("fuel"))),
+              (("cc_from", "cc_to"), "Pojemność " + _span(chosen.get("cc_from"), chosen.get("cc_to"), "cm³")),
+              ("origin", ORIGIN_FILTERS.get(chosen.get("origin"), ("",))[0]),
+              (("km_from", "km_to"), "Przebieg " + _span(chosen.get("km_from"), chosen.get("km_to"), "km")),
+              (("reg_from", "reg_to"), "Rejestracja " + _span(chosen.get("reg_from"), chosen.get("reg_to")))]
+    chips = []
+    for keys, label in groups:
+        keys = keys if isinstance(keys, tuple) else (keys,)
+        if any(k in chosen for k in keys) and label:
+            chips.append((label, urlencode({k: v for k, v in chosen.items() if k not in keys})))
+    return chips
 
 
 def latest_mileage_sql(alias):
@@ -118,6 +147,10 @@ def _vehicles_page(favorites_only: bool):
     q      = request.args.get("q", "").strip()
     # The car's ID (shown as #123 before the VIN); a leading # is allowed
     car_id = request.args.get("id", "").strip().lstrip("#").strip()
+    # The search box takes a car's ID too: "#123", "#kx7q" or a bare number
+    if not car_id and re.fullmatch(r"#\s*\w+|\d{1,5}", q):
+        car_id, q = q.lstrip("#").strip(), ""
+    lemon  = request.args.get("lemon") == "1"
     make   = request.args.get("make", "")
     status = request.args.get("status", "")
     region = request.args.get("region", "").strip()
@@ -143,6 +176,8 @@ def _vehicles_page(favorites_only: bool):
         params += [f"%{q}%"] * 4 + [f"%{q.replace(' ', '').upper()}%"]
     if make:
         wheres.append("v.make = ?"); params.append(make)
+    if lemon:
+        wheres.append("v.vin IN (SELECT vin FROM tags WHERE tag = ?)"); params.append(LEMON_TAG)
     if status == "real":    # every car with a VIN (verified or not), the cars without one left out
         wheres.append("v.vin_status != 'placeholder'")
     elif status:
@@ -226,6 +261,8 @@ def _vehicles_page(favorites_only: bool):
         vehicles = conn.execute(page_sql, [*params, PER_PAGE, (page - 1) * PER_PAGE]).fetchall()
     conn.close()
     chosen = {k: v for k in LIST_ARGS if (v := request.args.get(k, "").strip())}
+    if car_id and "id" not in chosen:      # typed in the search box
+        chosen.pop("q", None); chosen["id"] = car_id
     return render_template("vehicles.html",
         vehicles=vehicles, makes=[m["make"] for m in makes],
         q=q, car_id=car_id, selected_make=make, status=status, sort=sort,
@@ -233,9 +270,10 @@ def _vehicles_page(favorites_only: bool):
         fuel=fuel, cc_from=cc_from, cc_to=cc_to, fuels=FUELS, cc_min=CC_MIN, cc_max=CC_MAX, cc_step=CC_STEP,
         history=history, origin_filters=ORIGIN_FILTERS,
         reg_years=range(datetime.now().year, MIN_FIRST_REGISTRATION_YEAR - 1, -1),
-        # the filters as a query string, for the page links and (without the region) its ✕
-        filter_qs=urlencode(chosen),
-        clear_region_qs=urlencode({k: v for k, v in chosen.items() if k != "region"}),
+        lemon=lemon, statuses=VIN_STATUSES, sources=SOURCES,
+        # the filters as a query string, for the page links, and as chips with a ✕ each
+        filter_qs=urlencode(chosen), chips=active_filters({k: v for k, v in chosen.items() if k != "sort"}),
+        more_open=any(k in chosen for k in MORE_FILTERS),
         page=page, pages=pages, total=total,
         favorites_only=favorites_only, base_path="/favorites" if favorites_only else "/vehicles")
 

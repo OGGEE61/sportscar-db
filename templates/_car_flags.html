@@ -46,7 +46,9 @@
   <span class="badge flag flag-muted" title="Brak raportu CEPiK">bez CEPiK</span>
   {%- endif -%}
 
-  {%- if c.flag_ad == 'active' -%}
+  {%- if c.flag_ad == 'active' and c.flag_ad_stale -%}
+  <span class="badge flag flag-muted" title="Ogłoszenie było wystawione przy ostatnim przejściu scrapera ({{ c.flag_ad_stale[8:10] }}.{{ c.flag_ad_stale[5:7] }}); czy nadal jest, pokaże następne przejście">Aktywne {{ c.flag_ad_stale[8:10] }}.{{ c.flag_ad_stale[5:7] }}</span>
+  {%- elif c.flag_ad == 'active' -%}
   <span class="badge flag flag-ok" title="Co najmniej jedno ogłoszenie tego auta jest aktualnie wystawione">Ogłoszenie aktywne</span>
   {%- elif c.flag_ad -%}
   <span class="badge flag flag-muted" title="Ostatnie ogłoszenie zniknęło z portalu (sprzedane albo zdjęte)">Zniknęło {{ c.flag_ad[8:10] }}.{{ c.flag_ad[5:7] }}</span>

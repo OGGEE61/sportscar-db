@@ -86,10 +86,45 @@ class TestHistoryFilter(unittest.TestCase):
         self.assertIn('<option value="europe" selected>', html)
         self.assertIn('name="km_to" type="number"', html)
         self.assertIn('value="150000"', html)
-        self.assertIn('<option value="2019" selected>od 2019</option>', html)
+        self.assertIn('<option value="2019" selected>2019</option>', html)
         with mock.patch("webapp.blueprints.vehicles.PER_PAGE", 1):
             paged = self.client.get("/vehicles" + query).get_data(as_text=True)
         self.assertIn("?origin=europe&amp;km_to=150000&amp;reg_from=2019&amp;page=2", paged)
+
+    def test_lemons_and_the_car_id_in_the_search_box(self):
+        conn = db.get_db()
+        conn.execute("INSERT INTO tags (vin, tag) VALUES ('WBA00000000000003', 'cytrynka')")
+        car_id = conn.execute("SELECT car_id FROM vehicles WHERE vin = 'WBA00000000000005'").fetchone()[0]
+        conn.commit()
+        conn.close()
+        self.assertEqual(self.cars("?lemon=1"), {3})
+        html = self.client.get("/vehicles?lemon=1").get_data(as_text=True)
+        self.assertIn("🍋 Cytrynki", html)                                 # the chip with its ✕
+        self.assertIn('title="Cytrynka', html)                            # the lemon by the car's name
+        self.assertEqual(self.cars(f"?q={car_id}"), {5})                  # a bare number is a car ID
+        self.assertEqual(self.cars(f"?q=%23{car_id}"), {5})
+        self.assertEqual(self.cars(f"?id={car_id}"), {5})
+
+    def test_an_ad_not_seen_for_days_says_when_it_was(self):
+        conn = db.get_db()
+        conn.execute("INSERT INTO listing_observations (vin, source, source_listing_id, price_pln, observed_at) "
+                     "VALUES ('WBA00000000000005', 'otomoto', 'fresh', 150000, datetime('now', '-2 hours'))")
+        conn.execute("UPDATE listing_observations SET observed_at = datetime('now', '-3 days') "
+                     "WHERE vin = 'WBA00000000000002'")
+        conn.commit()
+        conn.close()
+        html = self.client.get("/vehicles?q=WBA00000000000002").get_data(as_text=True)
+        self.assertIn(">Aktywne ", html)                    # seen three days ago: dated
+        self.assertNotIn(">Ogłoszenie aktywne<", html)
+        html = self.client.get("/vehicles?q=WBA00000000000005").get_data(as_text=True)
+        self.assertIn(">Ogłoszenie aktywne<", html)         # seen today
+
+    def test_chips_drop_one_filter_each(self):
+        html = self.client.get("/vehicles?origin=europe&km_to=150000&reg_from=2019").get_data(as_text=True)
+        self.assertIn('href="/vehicles?origin=europe&amp;km_to=150000"', html)      # without the registration
+        self.assertIn('href="/vehicles?km_to=150000&amp;reg_from=2019"', html)      # without the origin
+        self.assertIn("Przebieg do 150000 km", html)
+        self.assertIn("<details class=\"mt-2\" open>", html)                       # more filters open
 
 
 if __name__ == "__main__":
