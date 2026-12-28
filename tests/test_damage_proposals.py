@@ -1,7 +1,6 @@
 """Damage proposals for North American cars without a damage entry (webapp.services.damage_proposals):
 what each kind of evidence proposes, what must not count as a damage, and the Weryfikacja buttons
 that save them. The ad texts paraphrase the ads reviewed by hand on 2026-12-28."""
-import json
 import os
 import sys
 import unittest
