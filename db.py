@@ -322,8 +322,8 @@ def get_conn():
 
 def query_batch(conn, statements) -> list:
     """The rows of each (sql, params) read, in order: one D1 round trip for all of them (each
-    query is an HTTP request there), one after another on SQLite. Only for reads that do not
-    depend on each other."""
+    query is an HTTP request there), one after another on SQLite. Only for statements that do not
+    depend on each other: reads, or writes D1 runs as one transaction (commit() after them on SQLite)."""
     statements = list(statements)
     if hasattr(conn, "execute_batch"):
         return [cur.fetchall() for cur in conn.execute_batch(statements)]
