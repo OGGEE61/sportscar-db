@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "_pagination.html" import pager %}
 {% from "_source.html" import source_badge, source_filter %}
 {% block title %}Logi scraperów – SportsCar DB{% endblock %}
 {% block content %}
@@ -19,55 +18,78 @@
 </div>
 {% endif %}
 
+{% macro status_badge(status) -%}
+{%- if status == 'success' -%}<span class="badge bg-success">Sukces</span>
+{%- elif status == 'error' -%}<span class="badge bg-danger">Błąd</span>
+{%- elif status == 'partial' -%}<span class="badge bg-warning text-dark">Częściowo</span>
+{%- else -%}<span class="badge bg-secondary">{{ status }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% set base = '/logs?' ~ ('source=' ~ source ~ '&' if source else '') %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    {% if older %}<a class="btn btn-sm btn-outline-secondary" href="{{ base }}day={{ older }}"><i class="bi bi-chevron-left"></i> {{ older }}</a>{% else %}<span></span>{% endif %}
+    <strong>{{ day or 'Brak logów' }} <span class="text-muted small fw-normal">(godziny UTC)</span></strong>
+    {% if newer %}<a class="btn btn-sm btn-outline-secondary" href="{{ base }}day={{ newer }}">{{ newer }} <i class="bi bi-chevron-right"></i></a>{% else %}<span></span>{% endif %}
+</div>
+
 <div class="card shadow-sm">
     <div class="card-body p-0">
-        <table class="table table-hover mb-0 align-middle">
+        <table class="table mb-0 align-middle">
             <thead class="table-light">
                 <tr>
-                    <th class="text-nowrap">Data</th>
+                    <th class="text-nowrap">Godzina</th>
                     <th>Status</th>
                     <th>Źródło</th>
-                    <th>Wiadomość</th>
-                    <th class="text-center text-nowrap">Widziane</th>
+                    <th>Przebieg</th>
                     <th class="text-center text-nowrap">Pobrane</th>
                     <th class="text-center text-success text-nowrap">Nowe</th>
                     <th class="text-center text-secondary text-nowrap">Duplikaty</th>
                     <th class="text-center text-danger text-nowrap">Odrzucone</th>
-                    <th>URL</th>
                 </tr>
             </thead>
             <tbody>
-                {% for log in logs %}
-                <tr class="{% if log.is_read == 0 %}table-warning{% endif %}">
-                    <td class="text-nowrap">{{ log.run_date }}</td>
+                {% for run in runs %}
+                <tr class="{% if run.unread %}table-warning{% endif %}">
+                    <td class="text-nowrap">{{ run.started[11:16] }}{% if run.ended[11:16] != run.started[11:16] %}–{{ run.ended[11:16] }}{% endif %}</td>
+                    <td>{{ status_badge(run.status) }}</td>
+                    <td>{{ source_badge(run.src) if run.src else '—' }}</td>
                     <td>
-                        {% if log.status == 'success' %}
-                        <span class="badge bg-success">Sukces</span>
-                        {% elif log.status == 'error' %}
-                        <span class="badge bg-danger">Błąd</span>
+                        {% if run.models %}
+                        <details>
+                            <summary>
+                                {{ run.models|length }} {{ 'model' if run.models|length == 1 else 'modele' if run.models|length % 10 in (2, 3, 4) and run.models|length % 100 not in (12, 13, 14) else 'modeli' }}
+                                {%- if not run.message %} <span class="text-muted">(bez podsumowania)</span>{% endif %}
+                                {%- if run.problems %} · <span class="text-danger">{{ run.problems|join(', ') }}</span>{% endif %}
+                            </summary>
+                            <table class="table table-sm mb-0 mt-2 small">
+                                {% for m in run.models %}
+                                <tr>
+                                    <td class="text-nowrap">{{ m.run_date[11:16] }}</td>
+                                    <td>{{ status_badge(m.status) }}</td>
+                                    <td>{% if m.list_url %}<a href="{{ m.list_url }}" target="_blank" rel="noopener">{{ m.name }}</a>{% else %}{{ m.name }}{% endif %}</td>
+                                    <td class="text-center">{{ m.found }}</td>
+                                    <td class="text-center text-success fw-bold">{{ m.new or '' }}</td>
+                                    <td class="text-center text-secondary">{{ m.dup }}</td>
+                                    <td class="text-center text-danger">{{ m.rej or '' }}</td>
+                                </tr>
+                                {% endfor %}
+                            </table>
+                        </details>
                         {% else %}
-                        <span class="badge bg-secondary">{{ log.status }}</span>
+                        <span class="small">{{ run.message }}</span>
                         {% endif %}
                     </td>
-                    <td>{{ source_badge(log.src) if log.src else '—' }}</td>
-                    <td>{{ log.message.split(' (New:')[0] }}</td>
-                    <td class="text-center fw-bold">{{ log.processed_count }}</td>
-                    <td class="text-center fw-bold">{{ log.found_count }}</td>
-                    <td class="text-center text-success fw-bold">{{ log.new_count or 0 }}</td>
-                    <td class="text-center text-secondary fw-bold">{{ log.dup_count or 0 }}</td>
-                    <td class="text-center text-danger fw-bold">{{ log.rej_count or 0 }}</td>
-                    <td>
-                        {% if log.list_url %}
-                        <a href="{{ log.list_url }}" target="_blank" class="btn btn-sm btn-outline-primary text-nowrap"><i class="bi bi-link-45deg"></i> Link</a>
-                        {% endif %}
-                    </td>
+                    <td class="text-center fw-bold">{{ run.found if run.models else '' }}</td>
+                    <td class="text-center text-success fw-bold">{{ run.new if run.models else '' }}</td>
+                    <td class="text-center text-secondary fw-bold">{{ run.dup if run.models else '' }}</td>
+                    <td class="text-center text-danger fw-bold">{{ run.rej if run.models else '' }}</td>
                 </tr>
                 {% else %}
-                <tr><td colspan="10" class="text-center py-4 text-muted">Brak logów.</td></tr>
+                <tr><td colspan="8" class="text-center py-4 text-muted">Brak logów.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 </div>
-{{ pager(page, pages, '/logs?source=' ~ source ~ '&page=', 'Strony logów') }}
 {% endblock %}
