@@ -34,18 +34,24 @@ def set_damage_dismissed(conn, vin, dismissed):
     conn.commit()
 
 
-def add_condition_report(conn, vin, *, report_date=None, mileage_km=None, accident_free=None, service_history=None,
-                         condition_score=None, inspection_by=None, notes=None, country=None, photo=None,
-                         source_method="manual"):
-    """A condition report: an inspection, or (accident_free=0) a damage found in the car's history (a
-    VIN check, an auction record), with the country and an optional photo (an R2 key)."""
-    conn.execute("""
+def condition_report_statement(vin, *, report_date=None, mileage_km=None, accident_free=None, service_history=None,
+                               condition_score=None, inspection_by=None, notes=None, country=None, photo=None,
+                               source_method="manual"):
+    """The (sql, params) adding a condition report (add_condition_report), for a batch of writes."""
+    return ("""
         INSERT INTO condition_reports
           (vin, report_date, mileage_km, accident_free, service_history,
            condition_score, inspection_by, notes, country, photo, source_method)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (vin, report_date or datetime.today().strftime("%Y-%m-%d"), mileage_km, accident_free, service_history,
           condition_score, inspection_by, notes, country, photo, source_method))
+
+
+def add_condition_report(conn, vin, **report):
+    """A condition report: an inspection, or (accident_free=0) a damage found in the car's history (a
+    VIN check, an auction record), with the country and an optional photo (an R2 key). The fields:
+    condition_report_statement."""
+    conn.execute(*condition_report_statement(vin, **report))
     conn.commit()
 
 
@@ -128,13 +134,18 @@ def add_review_note(conn, vin, topic, note, ad_url=None):
         return "Opisz, co wiadomo i czego brakuje."
     if not conn.execute("SELECT 1 FROM vehicles WHERE vin = ?", (vin,)).fetchone():
         return f"Nie ma auta z VIN-em {vin}."
-    conn.execute("""
+    conn.execute(*review_note_statement(vin, topic, note, ad_url))
+    conn.commit()
+    return None
+
+
+def review_note_statement(vin, topic, note, ad_url=None):
+    """The (sql, params) writing a car's open note of a topic (add_review_note, which checks them)."""
+    return ("""
         INSERT INTO review_notes (vin, topic, note, ad_url) VALUES (?, ?, ?, ?)
         ON CONFLICT (vin, topic) WHERE resolved_at IS NULL
         DO UPDATE SET note = excluded.note, ad_url = COALESCE(excluded.ad_url, ad_url), updated_at = datetime('now')
-    """, (vin, topic, note, (ad_url or "").strip() or None))
-    conn.commit()
-    return None
+    """, (vin, topic, note.strip(), (ad_url or "").strip() or None))
 
 
 def review_notes(conn, resolved=False, limit=200, vin=None):
@@ -312,9 +323,12 @@ def verify_cars(conn, issue="open", q="", page=1, total=None):
                     WHERE past_damage IS NOT NULL AND vin IN ({on_page}) ORDER BY id DESC""",
         "cepik_damage": f"SELECT vin, events_json FROM cepik_reports WHERE vin IN ({on_page})",
     }.get(issue)
+    # The damage tab proposes an entry for each car (webapp.services.damage_proposals)
+    from webapp.services import damage_proposals
+    proposal_sql = damage_proposals.queries(vins) if issue == "damage" else []
     # The page's details, each flag's set narrowed to the page (the VIN condition reaches into the
-    # set's query, its index), notes and marks: all in one D1 round trip
-    car_rows, *flag_rows, note_rows, mark_rows = query_batch(conn, [
+    # set's query, its index), notes, marks and proposals: all in one D1 round trip
+    rows = query_batch(conn, [
         (f"""SELECT v.vin, v.make, v.model, v.variant, v.year, v.origin_market, v.ai_suggested_market, v.ai_reasoning,
                    v.ai_conflict, v.origin_hint_market, v.origin_hint, {origin_open_sql("v")} AS has_origin, {car_flags_sql("v")},
                    (SELECT q.id FROM plate_review_queue q WHERE q.vin = v.vin AND q.status = 'pending' ORDER BY q.id DESC LIMIT 1) AS card_id,
@@ -329,7 +343,11 @@ def verify_cars(conn, issue="open", q="", page=1, total=None):
         (f"""SELECT id, vin, topic, note, ad_url, created_at FROM review_notes
              WHERE resolved_at IS NULL AND vin IN ({on_page}) ORDER BY created_at, id""", vins),
         *([(marks_sql, vins)] if marks_sql else []),
-    ]) + ([] if marks_sql else [[]])
+        *proposal_sql,
+    ])
+    proposed = damage_proposals.proposals_from_rows(*rows[len(rows) - len(proposal_sql):]) if proposal_sql else {}
+    rows = rows[:len(rows) - len(proposal_sql)] + ([] if marks_sql else [[]])
+    car_rows, *flag_rows, note_rows, mark_rows = rows
     cars = [dict(r) for r in car_rows]
     for key, rows in zip(flag_keys, flag_rows):
         flagged = {r[0] for r in rows}
@@ -349,12 +367,21 @@ def verify_cars(conn, issue="open", q="", page=1, total=None):
     for c in cars:
         c["notes"] = notes.get(c["vin"], [])
         c["marks"] = marks.get(c["vin"], [])
+        c["proposal"] = proposed.get(c["vin"])
     return cars, total
 
 
 # Origins that name the country a damage happened in (a damage history entry's country); the
 # country the car was brought from names it first (any but NOT_IMPORTED)
 _DAMAGE_COUNTRIES = ("USA", "Kanada", "USA/Kanada", "Japonia", "Szwajcaria", "Zatoka Perska")
+
+
+def damage_country(imported_from, origin_market):
+    """The country a damage history entry names: where the car was brought from, else the market it
+    was built for when that is a country (not "Europa"), else None."""
+    if imported_from and imported_from != NOT_IMPORTED:
+        return imported_from
+    return origin_market if origin_market in _DAMAGE_COUNTRIES else None
 
 
 def decide_past_damage(conn, vin, action):
@@ -368,10 +395,8 @@ def decide_past_damage(conn, vin, action):
     if not ad:
         return "Nie ma tu już propozycji."
     if action == "add":
-        country = (ad["imported_from"] if ad["imported_from"] and ad["imported_from"] != NOT_IMPORTED
-                   else ad["origin_market"] if ad["origin_market"] in _DAMAGE_COUNTRIES else None)
         add_condition_report(conn, vin, accident_free=0, notes=f"„{ad['past_damage']}” (według ogłoszenia)",
-                             country=country, inspection_by=ad["source_url"], source_method="ad text")
+                             country=damage_country(ad["imported_from"], ad["origin_market"]), inspection_by=ad["source_url"], source_method="ad text")
         return "Dodano wpis o szkodzie do historii auta."
     if action == "dismiss":
         conn.execute("UPDATE pending_listings SET past_damage = NULL WHERE vin = ? AND past_damage IS NOT NULL", (vin,))

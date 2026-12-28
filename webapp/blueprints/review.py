@@ -4,7 +4,7 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from markupsafe import escape
 from db import get_db
 from webapp.helpers import damage_reason_sql
-from webapp.services import verification
+from webapp.services import damage_proposals, verification
 from webapp.services.stored_cache import stored
 from webapp.services.listings import AWAITS_REVEAL_SQL, _approve_listing, drop_cars_without_vin, has_real_vin
 from validation import IMPORT_COUNTRIES, MARKETS, ORIGIN_UNKNOWN
@@ -142,7 +142,7 @@ def verify():
     pages = max((total + verification.VERIFY_PER_PAGE - 1) // verification.VERIFY_PER_PAGE, 1)
     return render_template("verify.html", cars=cars, total=total, counts=counts, issue=issue, q=q, page=page,
                            pages=pages, issues=verification.VERIFY_ISSUES, topics=verification.NOTE_TOPICS,
-                           markets=MARKETS, unknown=ORIGIN_UNKNOWN)
+                           markets=MARKETS, unknown=ORIGIN_UNKNOWN, PROPOSAL_KINDS=damage_proposals.KINDS)
 
 
 @bp.route("/verify/past_damage/<path:vin>", methods=["POST"])
@@ -154,6 +154,24 @@ def verify_past_damage(vin):
     finally:
         conn.close()
     return f'<div class="verify-detail small text-success"><i class="bi bi-check-lg"></i> {escape(message)}</div>'
+
+
+@bp.route("/verify/damage_proposals", methods=["POST"])
+def verify_damage_proposals():
+    """The damage tab's "Zapisz" (one car, htmx) and "Zapisz wszystkie" (the page's cars, form field vin
+    repeated): each car's proposal is worked out again now and written as it stands (damage_proposals)."""
+    vins = request.form.getlist("vin")[:verification.VERIFY_PER_PAGE]
+    conn = get_db()
+    try:
+        entries, notes = damage_proposals.save(conn, damage_proposals.proposals(conn, vins))
+    finally:
+        conn.close()
+    if request.headers.get("HX-Request"):
+        message = ("Zapisano wpis o szkodzie." if entries else "Zapisano notatkę." if notes
+                   else "Nie ma tu już propozycji.")
+        return f'<div class="verify-detail small text-success"><i class="bi bi-check-lg"></i> {escape(message)}</div>'
+    flash(f"Zapisano: wpisy o szkodzie {entries}, notatki {notes}.", "success")
+    return redirect(url_for("review.verify", issue="damage", page=request.form.get("page", 1, type=int)))
 
 
 @bp.route("/review/origins")

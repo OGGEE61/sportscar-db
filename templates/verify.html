@@ -49,7 +49,18 @@
 <div class="card">
   <div class="card-header d-flex justify-content-between align-items-center">
     <span>{{ 'Do zrobienia' if issue == 'open' else issues[issue][0] }}</span>
-    <span class="small fw-normal text-muted">{{ total }} {{ 'auto' if total == 1 else 'aut' if total >= 5 or total == 0 else 'auta' }}</span>
+    <span class="d-flex align-items-center gap-2">
+      {% set proposed = cars|selectattr('proposal')|list if issue == 'damage' else [] %}
+      {% if proposed %}
+      <form method="post" action="/verify/damage_proposals"
+            onsubmit="return confirm('Zapisać {{ proposed|length }} propozycji z tej strony (wpisy o szkodzie i notatki)?')">
+        {% for c in proposed %}<input type="hidden" name="vin" value="{{ c.vin }}">{% endfor %}
+        <input type="hidden" name="page" value="{{ page }}">
+        <button class="btn btn-sm btn-warning py-0"><i class="bi bi-check2-all"></i> Zapisz wszystkie ({{ proposed|length }})</button>
+      </form>
+      {% endif %}
+      <span class="small fw-normal text-muted">{{ total }} {{ 'auto' if total == 1 else 'aut' if total >= 5 or total == 0 else 'auta' }}</span>
+    </span>
   </div>
   {% for c in cars %}
   <div class="verify-row" id="car-{{ c.vin }}">
@@ -125,6 +136,23 @@
                 title="Wpis do historii szkód: te słowa (według ogłoszenia), ogłoszenie jako źródło, kraj z rynku pochodzenia">
           <i class="bi bi-plus-lg"></i> Dodaj wpis o szkodzie</button>
         <button name="action" value="dismiss" class="btn btn-sm btn-outline-secondary py-0">To nie szkoda</button>
+      </form>
+    </div>
+    {% endif %}
+
+    {% if c.proposal %}
+    {% set p = c.proposal %}
+    <div class="verify-detail small damage-proposal">
+      <div><span class="badge {{ 'bg-secondary' if p.kind == 'note' else 'bg-warning text-dark' }}">{{ PROPOSAL_KINDS[p.kind] }}</span>
+        {{ p.text }}</div>
+      <form class="d-flex flex-wrap align-items-center gap-2 mt-1" hx-post="/verify/damage_proposals"
+            hx-target="closest .damage-proposal" hx-swap="outerHTML">
+        <input type="hidden" name="vin" value="{{ c.vin }}">
+        <button class="btn btn-sm {{ 'btn-outline-secondary' if p.kind == 'note' else 'btn-warning' }} py-0">
+          <i class="bi bi-check-lg"></i> {{ 'Zapisz notatkę' if p.kind == 'note' else 'Zapisz wpis' }}</button>
+        {% if p.kind != 'note' %}<span class="text-muted">
+          {% if p.country %}kraj: {{ p.country }} · {% endif %}{% if p.report_date %}data: {{ p.report_date }} · {% endif %}źródło:
+          {% if p.source and p.source.startswith('http') %}<a href="{{ p.source }}" target="_blank" rel="noopener">ogłoszenie</a>{% else %}{{ p.source }}{% endif %}</span>{% endif %}
       </form>
     </div>
     {% endif %}
