@@ -188,6 +188,14 @@ CEPIK_DAMAGE_KINDS = {"szkoda-istotna": "szkoda istotna",
                       "badanie-techniczne-dodatkowe": "dodatkowe badanie techniczne po wypadku"}
 
 
+def is_unclear_cepik_inspection(event) -> bool:
+    """An extra technical inspection whose kind is "Uczestniczył w wypadku lub narusza wym. ochr.
+    środowiska": an accident or an emissions matter (a loud exhaust, a removed DPF), CEPiK does not
+    say which. Not a damage by itself (the user's decision of 2026-12-28): a note says what to check."""
+    return (isinstance(event, dict) and event.get("type") == "badanie-techniczne-dodatkowe"
+            and any("narusza" in str(d.get("value") or "").lower() for d in event.get("details") or [] if isinstance(d, dict)))
+
+
 def is_cepik_damage_event(event) -> bool:
     if not isinstance(event, dict) or event.get("type") not in CEPIK_DAMAGE_KINDS:
         return False

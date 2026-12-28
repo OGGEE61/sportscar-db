@@ -118,6 +118,16 @@ class TestProposals(unittest.TestCase):
         self.assertEqual((p["kind"], p["source"], p["report_date"]), ("cepik", "CEPiK", "2024-01-20"))
         self.assertIn("WARTA", p["text"])
 
+    def test_an_inspection_for_an_accident_or_emissions_is_not_a_damage(self):
+        events = arrival("2023-01-10", "2023-01-20") + [{
+            "type": "badanie-techniczne-dodatkowe", "date": "2024-05-29",
+            "details": [{"name": "Rodzaj badania", "value": "Uczestniczył w wypadku lub narusza wym. ochr. środowiska"}]}]
+        p = propose(US_CAR, [ad("Zadbany egzemplarz.")], events, [])
+        self.assertEqual(p["kind"], "note")
+        self.assertIn("Dodatkowe badanie techniczne 29.05.2024: wypadek albo wymogi ochrony środowiska", p["text"])
+        events[-1]["details"][0]["value"] = "Po uczestniczeniu w wypadku"
+        self.assertEqual(propose(US_CAR, [ad("Zadbany egzemplarz.")], events, [])["kind"], "cepik")
+
     def test_excerpts_keep_whole_words(self):
         text = "Auto sprowadzone z USA po niewielkiej szkodzie, naprawione"
         self.assertEqual(excerpt(text, 8, 40), "…z USA po niewielkiej…")
