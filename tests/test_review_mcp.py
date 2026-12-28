@@ -262,6 +262,30 @@ class TestCarPage(ReviewMcpCase):
             self.assertEqual(json.loads(mcp_server.list_cars_to_check())["not_checked"], 2)
             self.assertEqual(client.post("/vehicle/NOPE/data_checked", data={"checked": "1"}).status_code, 404)
 
+    def test_a_lemon_is_marked_from_the_mcp_and_from_the_car_page(self):
+        from app import app
+        app.config["TESTING"] = True
+        client = app.test_client()
+        with mock.patch.dict(os.environ):
+            os.environ.pop("ADMIN_PASSWORD", None)
+            page = client.get(f"/vehicle/{KNOWN}").get_data(as_text=True)
+            self.assertIn('value="cytrynka"', page)            # the button that marks it
+            self.assertNotIn("Zdejmij cytrynkę", page)
+
+            self.assertEqual(mcp_server.set_lemon(KNOWN), "Oznaczono jako cytrynkę.")
+            self.assertTrue(json.loads(mcp_server.show_car(KNOWN, photos=0)[0])["lemon"])
+            page = client.get(f"/vehicle/{KNOWN}").get_data(as_text=True)
+            self.assertIn("Zdejmij cytrynkę", page)
+            self.assertIn("🍋 Cytrynka</span>", client.get("/vehicles").get_data(as_text=True))
+
+            client.post(f"/vehicle/{KNOWN}/delete_tag", data={"tag": "cytrynka"})
+            self.assertFalse(json.loads(mcp_server.show_car(KNOWN, photos=0)[0])["lemon"])
+            client.post(f"/vehicle/{KNOWN}/add_tag", data={"tag": "cytrynka"})
+            self.assertTrue(json.loads(mcp_server.show_car(KNOWN, photos=0)[0])["lemon"])
+            self.assertEqual(mcp_server.set_lemon(KNOWN, lemon=False), "Zdjęto cytrynkę.")
+            self.assertFalse(json.loads(mcp_server.show_car(KNOWN, photos=0)[0])["lemon"])
+            self.assertIn("Nie ma auta", mcp_server.set_lemon("NOPE"))
+
 
 if __name__ == "__main__":
     unittest.main()

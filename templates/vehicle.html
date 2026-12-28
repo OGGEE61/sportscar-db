@@ -212,6 +212,15 @@
                 title="Usuń tag" onclick="event.stopPropagation()"></button>
       </form>
     </span>
+    {% elif t.tag == LEMON_TAG %}
+    <span class="badge bg-warning text-dark me-1 align-middle" title="{{ LEMON_TITLE }}">🍋 Cytrynka
+      <form method="post" action="/vehicle/{{ vehicle.vin }}/delete_tag" class="d-inline">
+        <input type="hidden" name="tag" value="{{ t.tag }}">
+        <button type="submit" class="btn-close ms-1"
+                style="font-size:.5rem;vertical-align:middle;"
+                title="Zdejmij cytrynkę" onclick="event.stopPropagation()"></button>
+      </form>
+    </span>
     {% else %}
     <span class="badge bg-info text-dark me-1 align-middle">{{ t.tag }}
       <small class="opacity-75">{{ t.source_method }}</small>
@@ -234,6 +243,12 @@
       <input name="tag" class="form-control form-control-sm" placeholder="Dodaj tag…" style="width:140px;">
       <button class="btn btn-sm btn-outline-secondary">+</button>
     </form>
+    {% if LEMON_TAG not in tags|map(attribute='tag') %}
+    <form method="post" action="/vehicle/{{ vehicle.vin }}/add_tag" class="d-inline ms-1 align-middle">
+      <input type="hidden" name="tag" value="{{ LEMON_TAG }}">
+      <button class="btn btn-sm btn-outline-warning" title="{{ LEMON_TITLE }}">🍋 Cytrynka</button>
+    </form>
+    {% endif %}
   </div>
 </div>
 

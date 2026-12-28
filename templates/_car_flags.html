@@ -59,7 +59,11 @@
   <span class="badge flag flag-bad" title="Szkoda w historii auta (raport VIN, aukcja, oględziny)"><i class="bi bi-exclamation-triangle-fill me-1"></i>Historia szkody{% if c.flag_damage_country %}: {{ c.flag_damage_country }}{% endif %}</span>
   {%- endif -%}
   {%- for tag in (c.flag_tags or '').split('|') if tag -%}
+  {%- if tag == LEMON_TAG -%}
+  <span class="badge flag flag-warn" title="{{ LEMON_TITLE }}">🍋 Cytrynka</span>
+  {%- else -%}
   <span class="badge flag flag-tag" title="Tag">{{ tag }}</span>
+  {%- endif -%}
   {%- endfor -%}
 </span>
 {%- endmacro %}
