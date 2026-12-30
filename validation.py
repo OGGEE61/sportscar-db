@@ -148,6 +148,35 @@ def is_valid_first_registration_date(value, today=None) -> bool:
 # Polish market's.
 OVERSEAS_ORIGINS = ("USA", "USA/Kanada", "Kanada")
 
+# A VIN's ISO 3779 check digit (position 9) and model year code (position 10). A BMW built for the
+# rest of the world has no check digit and a "0" for the year; one built for North America has both.
+# Checked on the local copy (2026-12-30): every CEPiK-verified BMW from the USA or Canada (84) has
+# them and none of the 196 BMWs from Poland or Europe does; cars for the Gulf states and Japan have them too.
+# Not for Audi, VW and Porsche (their European VINs carry both) nor Mercedes (several markets do).
+_VIN_VALUES = dict(zip("0123456789ABCDEFGHJKLMNPRSTUVWXYZ",
+                       (*range(10), 1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 7, 9, 2, 3, 4, 5, 6, 7, 8, 9)))
+_VIN_WEIGHTS = (8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2)
+_MODEL_YEAR_CODES = "ABCDEFGHJKLMNPRSTVWXY123456789"   # 1980-2009, then again from 2010
+
+
+def has_check_digit(vin: str) -> bool:
+    """True when the VIN's 9th character is its ISO 3779 check digit."""
+    vin = (vin or "").upper()
+    if len(vin) != 17 or any(c not in _VIN_VALUES for c in vin):
+        return False
+    total = sum(_VIN_VALUES[c] * w for c, w in zip(vin, _VIN_WEIGHTS)) % 11
+    return vin[8] == ("X" if total == 10 else str(total))
+
+
+def is_north_american_bmw_vin(vin: str, year) -> bool:
+    """A BMW VIN in the North American format: a check digit and the model year code of the car's year
+    (±1, the model year runs ahead). Also true for Gulf and Japanese cars, which use it too."""
+    vin = (vin or "").upper()
+    if not year or not vin.startswith(_MAKE_WMIS["bmw"]) or not has_check_digit(vin):
+        return False
+    return vin[9] in {_MODEL_YEAR_CODES[(year + d - 1980) % 30] for d in (-1, 0, 1)}
+
+
 # The markets a car's origin is told as, by Bielik (enrich_with_bielik.py) and on the origin review page
 MARKETS = ["Polska", "Europa", "USA", "Kanada", "Japonia", "Szwajcaria", "Zatoka Perska"]
 # The origin market a reviewer sets when no market can be told (the Weryfikacja page, the car page)

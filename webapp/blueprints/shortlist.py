@@ -1,4 +1,4 @@
-"""Dla mnie: the ads of the models the user is looking to buy (webapp/services/shortlist.py)."""
+"""Dla mnie: the scored ads of the models the user is looking to buy (webapp/services/shortlist.py)."""
 import time
 
 from flask import Blueprint, current_app, make_response, render_template, request
@@ -13,7 +13,7 @@ _CACHE_TTL = 300  # seconds; the scrapers add listings a few times a day
 
 
 def _listings():
-    """The watched models' active ads, memoised per instance (one D1 query)."""
+    """The watched models' ads of the last months (the market and the list), memoised per instance (one D1 query)."""
     if current_app.testing:
         conn = get_db()
         try:
@@ -32,26 +32,27 @@ def _listings():
 
 def _choices(args):
     model = args.get("model") if args.get("model") in shortlist.WATCH_KEYS else "all"
-    sort = args.get("sort") if args.get("sort") in shortlist.SORTS else "new"
+    sort = args.get("sort") if args.get("sort") in shortlist.SORTS else "score"
+    range_key = args.get("km") if args.get("km") in shortlist.RANGES else "all"
     try:
         page = max(1, int(args.get("page", 1)))
     except ValueError:
         page = 1
-    return model, sort, page
+    return model, sort, range_key, page
 
 
 @bp.route("/dla-mnie")
 def shortlist_page():
     """Page shell only: the list loads from /api/dla-mnie."""
-    model, sort, _ = _choices(request.args)
-    return render_template("shortlist.html", model=model, sort=sort, watch=shortlist.WATCH)
+    model, sort, range_key, _ = _choices(request.args)
+    return render_template("shortlist.html", model=model, sort=sort, range_key=range_key, watch=shortlist.WATCH)
 
 
 @bp.route("/api/dla-mnie")
 def shortlist_list():
     """One page of PAGE_SIZE ads (the first one with the summary); the markers of only those cars are asked for."""
-    model, sort, page = _choices(request.args)
-    result = shortlist.shortlist(_listings(), model, sort)
+    model, sort, range_key, page = _choices(request.args)
+    result = shortlist.shortlist(_listings(), model, sort, range_key)
     start = (page - 1) * shortlist.PAGE_SIZE
     shown = result["items"][start:start + shortlist.PAGE_SIZE]
     conn = get_db()
@@ -62,8 +63,9 @@ def shortlist_list():
     remaining = max(0, len(result["items"]) - start - len(shown))
     template = "_shortlist_list.html" if page == 1 else "_shortlist_cards.html"
     resp = make_response(render_template(template, **dict(result, items=shown), found=len(result["items"]),
-                                         remaining=remaining, next_page=page + 1, model=model, sort=sort,
+                                         remaining=remaining, next_page=page + 1, model=model, sort=sort, range_key=range_key,
                                          watch=shortlist.WATCH, max_km=shortlist.MAX_KM,
-                                         price_wish=shortlist.PRICE_WISH, price_show=shortlist.PRICE_SHOW))
+                                         price_wish=shortlist.PRICE_WISH, price_show=shortlist.PRICE_SHOW,
+                                         compare_days=deals.COMPARE_DAYS))
     resp.headers["Cache-Control"] = "private, max-age=60"
     return resp

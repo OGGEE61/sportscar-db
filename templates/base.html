@@ -38,7 +38,6 @@
         {{ nav_item("/", "bi-grid-1x2", "Pulpit", request.path == "/") }}
         {{ nav_item("/models", "bi-graph-up", "Modele", request.path.startswith("/models")) }}
         {{ nav_item("/vehicles", "bi-car-front", "Baza VIN-ów", request.path.startswith("/vehicle")) }}
-        {{ nav_item("/poznan", "bi-geo-alt", "Poznań", request.path.startswith("/poznan")) }}
         {{ nav_item("/dla-mnie", "bi-star", "Dla mnie", request.path.startswith("/dla-mnie")) }}
         {#- The work pages (approving ads, checking cars, plates, CEPiK) share one menu -#}
         {%- set review_pages = [
