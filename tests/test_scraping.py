@@ -1170,6 +1170,15 @@ class TestDieselModels(unittest.TestCase):
         from olx.bmw_x3_m40d_g01 import CONFIG as OLX
         self.assertFalse(OLX.validator({"year": 2020, "fuel_type": "diesel", "power_hp": 286}))  # 30d
 
+    def test_sq7(self):
+        self.check("audi_sq7_4m", True, vin="WA1ZZZ4M9HD000001", year=2017, fuel_type="diesel", engine_cc=3956, power_hp=435)
+        self.check("audi_sq7_4m", True, vin=None, year=2018, fuel_type="diesel", engine_cc=3956, power_hp=435)
+        self.check("audi_sq7_4m", False, vin="WAUZZZF89KN000001", year=2019, fuel_type="diesel")   # A8 D5
+        self.check("audi_sq7_4m", False, vin="WA1ZZZF19LD000001", year=2020, fuel_type="diesel")   # SQ8
+        self.check("audi_sq7_4m", False, vin=None, year=2021, fuel_type="petrol", power_hp=507)    # SQ7 TFSI
+        from otomoto.audi_sq7_4m import CONFIG
+        self.assertTrue({"SQ8", "A8"} <= set(CONFIG.title_must_not_contain))
+
 
 class TestPlateReject(CepikCarMixin, ScrapingTestCase):
     """Rejecting a plate (missing or wrong) removes it from the car, with undo."""
@@ -1794,7 +1803,7 @@ class TestNewModelRules(unittest.TestCase):
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model
-        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x", "c63_w205", "e63_w213", "m340d", "m550d", "x3_m40d"):
+        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x", "c63_w205", "e63_w213", "m340d", "m550d", "x3_m40d", "sq7"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
@@ -1805,6 +1814,7 @@ class TestNewModelRules(unittest.TestCase):
                                  ("bmw_m3_e9x", "E9x M3"),
                                  ("c63_w205", "W205 C63 AMG"),
                                  ("e63_w213", "W213 E63 AMG"),
+                                 ("sq7_4m_tdi", "SQ7 4M TDI"),
                                  ("x3_m40d_g01", "M40d G01"),
                                  ("m550d", "M550d"),
                                  ("m340d_g20", "M340d G20"),

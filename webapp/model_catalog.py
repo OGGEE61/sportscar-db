@@ -615,6 +615,16 @@ STANDARD_MODELS = [
         "engine": "2.5L TFSI R5 · 400 HP · quattro",
         "where": "v.make = 'Audi' AND v.model = 'RS Q3' AND v.variant = 'RS Q3 F3'"
     },
+    {
+        "id": "sq7_4m_tdi",
+        "name": "Audi SQ7 TDI (4M)",
+        "make": "Audi",
+        "model": "SQ7",
+        "variant": "SQ7 4M TDI",
+        "years": "2016–2020",
+        "engine": "4.0L V8 TDI · 435 HP · quattro",
+        "where": "v.make = 'Audi' AND v.variant = 'SQ7 4M TDI'"
+    },
 ]
 
 STANDARD_MODELS = sorted(STANDARD_MODELS, key=lambda m: (m["make"], m["name"]))

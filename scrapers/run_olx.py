@@ -79,6 +79,7 @@ from olx.mercedes_190_w201 import CONFIG as W201_OLX
 from olx.mercedes_g_w463 import CONFIG as G_W463_OLX
 from olx.audi_rsq3_8u import CONFIG as RSQ3_8U_OLX
 from olx.audi_rsq3_f3 import CONFIG as RSQ3_F3_OLX
+from olx.audi_sq7_4m import CONFIG as SQ7_OLX
 from olx.bmw_x3_m40d_g01 import CONFIG as X3_M40D_OLX
 from olx.bmw_m550d import CONFIG as M550D_OLX
 from olx.bmw_m340d_g20 import CONFIG as M340D_OLX
@@ -140,6 +141,7 @@ ALL_OLX_FLEET = [
     G_W463_OLX,
     RSQ3_8U_OLX,
     RSQ3_F3_OLX,
+    SQ7_OLX,
     X3_M40D_OLX,
     M550D_OLX,
     M340D_OLX,
@@ -221,6 +223,7 @@ SCRAPER_MAP = {
     "m340d": [M340D_OLX],
     "m550d": [M550D_OLX],
     "x3_m40d": [X3_M40D_OLX],
+    "sq7": [SQ7_OLX],
     "all":      ALL_OLX_FLEET,
 }
 
