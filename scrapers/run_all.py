@@ -86,6 +86,7 @@ from honda_s2000          import CONFIG    as S2000
 
 from mercedes_e63_w211    import CONFIG    as E63_W211
 from mercedes_e63_w212    import CONFIG    as E63_W212
+from mercedes_c63_w205    import CONFIG    as C63_W205
 from mercedes_s_w140      import CONFIG    as S_W140
 from mercedes_e_w124      import CONFIG    as E_W124
 from mercedes_190_w201    import CONFIG    as W201
@@ -107,7 +108,7 @@ ALL_FLEET = [
     CAYMAN_987, CAYMAN_981, CAYMAN_718, MACAN_G1,
     S2000,
     M5_F10, M5_F90, M340I, M440I, M140I, M240I, E63_W211, E63_W212, S_W140, E_W124, W201, G_W463, RSQ3_8U, RSQ3_F3,
-    M5_E60, M8, M3_E9X,
+    M5_E60, M8, M3_E9X, C63_W205,
 ]
 
 # Dynamically distribute 3 runs per week for every scraper across the 7 days
@@ -121,7 +122,8 @@ for i, scraper in enumerate(_all_runs):
 
 SCRAPER_MAP = {
     "alpina": [ALPINA],
-    "c63": [C63],
+    "c63": [C63, C63_W205],
+    "c63_w205": [C63_W205],
     "e55": [E55],
     "cls55": [CLS55],
     "clk63": [CLK63],

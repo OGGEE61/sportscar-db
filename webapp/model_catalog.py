@@ -247,6 +247,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'Mercedes-Benz' AND (v.variant LIKE '%W204%' OR v.variant LIKE '%C63%' OR v.variant LIKE '%C 63%' OR (v.model = 'Klasa C' AND (v.power_hp >= 450 OR v.engine_cc > 6000)))"
     },
     {
+        "id": "c63_w205",
+        "name": "Mercedes C63 AMG (W205)",
+        "make": "Mercedes-Benz",
+        "model": "Klasa C",
+        "variant": "W205 C63 AMG",
+        "years": "2014–2021",
+        "engine": "4.0L V8 Biturbo M177 · 476-510 HP · RWD",
+        "where": "v.make = 'Mercedes-Benz' AND v.variant = 'W205 C63 AMG'"
+    },
+    {
         "id": "cl55_c215",
         "name": "Mercedes CL55 AMG (C215)",
         "make": "Mercedes-Benz",

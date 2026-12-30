@@ -58,6 +58,7 @@ from autoplac.mercedes_sl55_r230 import CONFIG as SL55_R230_AUTOPLAC
 from autoplac.mercedes_cl55_c215 import CONFIG as CL55_C215_AUTOPLAC
 from autoplac.mercedes_e63_w211 import CONFIG as E63_W211_AUTOPLAC
 from autoplac.mercedes_e63_w212 import CONFIG as E63_W212_AUTOPLAC
+from autoplac.mercedes_c63_w205 import CONFIG as C63_W205_AUTOPLAC
 from autoplac.mercedes_s_w140 import CONFIG as S_W140_AUTOPLAC
 from autoplac.mercedes_e_w124 import CONFIG as E_W124_AUTOPLAC
 from autoplac.mercedes_190_w201 import CONFIG as W201_AUTOPLAC
@@ -109,6 +110,7 @@ BMW_FLEET = [
 
 MERCEDES_FLEET = [
     C63_W204_AUTOPLAC,
+    C63_W205_AUTOPLAC,
     E55_W211_AUTOPLAC,
     CLS55_C219_AUTOPLAC,
     CLK63_W209_AUTOPLAC,
@@ -180,7 +182,8 @@ SCRAPER_MAP = {
     "z3_m":     [Z3_M_AUTOPLAC],
     "alpina":   [ALPINA_AUTOPLAC],
     "bmw":      BMW_FLEET,
-    "c63":      [C63_W204_AUTOPLAC],
+    "c63":      [C63_W204_AUTOPLAC, C63_W205_AUTOPLAC],
+    "c63_w205": [C63_W205_AUTOPLAC],
     "e55":      [E55_W211_AUTOPLAC],
     "cls55":    [CLS55_C219_AUTOPLAC],
     "clk63":    [CLK63_W209_AUTOPLAC],

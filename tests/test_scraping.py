@@ -1114,6 +1114,16 @@ class TestMoreModels(unittest.TestCase):
         from otomoto.bmw_m3_e9x import CONFIG
         self.assertEqual((_url_year_range(CONFIG.list_url), _url_range(CONFIG.list_url, "power")), ((2007, 2014), (400, 470)))
 
+    def test_c63_w205(self):
+        for vin in ("WDD2050871F000001", "W1K2050871F000001", "WDD2053871F000001"):
+            self.check("mercedes_c63_w205", True, vin=vin, year=2018, engine_cc=3982, power_hp=510)
+        self.check("mercedes_c63_w205", False, vin="WDD2040771A000001", year=2015, engine_cc=6208, power_hp=457)
+        from olx.mercedes_c63_w205 import CONFIG as OLX
+        self.assertFalse(OLX.validator({"year": 2018, "engine_cc": 2996, "power_hp": 390}))   # C43
+        from base_scraper import _url_range, _url_year_range
+        from otomoto.mercedes_c63_w205 import CONFIG
+        self.assertEqual((_url_year_range(CONFIG.list_url), _url_range(CONFIG.list_url, "cc")), ((2014, 2021), (3900, 4100)))
+
 
 class TestPlateReject(CepikCarMixin, ScrapingTestCase):
     """Rejecting a plate (missing or wrong) removes it from the car, with undo."""
@@ -1738,7 +1748,7 @@ class TestNewModelRules(unittest.TestCase):
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model
-        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x"):
+        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x", "c63_w205"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
@@ -1747,6 +1757,7 @@ class TestNewModelRules(unittest.TestCase):
                                  ("m8_f9x", "F9x M8"),
                                  ("bmw_m5_e60", "E60 M5"),
                                  ("bmw_m3_e9x", "E9x M3"),
+                                 ("c63_w205", "W205 C63 AMG"),
                                  ):
             self.assertEqual(get_model(model_id)["variant"], variant)
             self.assertIn(model_id, {c.model_id for c in run_all.ALL_FLEET})
