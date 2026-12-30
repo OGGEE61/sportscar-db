@@ -66,6 +66,7 @@ EXPECT = {
     ("BMW", "Alpina"):                 (None, None, None, None),
     ("Klasa C", "W204 C63 AMG"):       (440, 540, 6000, 6300),
     ("Klasa C", "W205 C63 AMG"):       (450, 520, 3900, 4100),
+    ("Klasa E", "W213 E63 AMG"):       (550, 650, 3900, 4100),
     ("Klasa E", "W211 E55 AMG"):       (460, 520, 5300, 5500),
     ("CLS", "C219 CLS 55 AMG"):        (460, 520, 5300, 5500),
     ("Klasa CLK", "W209 CLK 63 AMG"):  (470, 520, 6000, 6300),

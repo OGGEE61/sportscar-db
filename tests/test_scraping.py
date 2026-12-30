@@ -1124,6 +1124,15 @@ class TestMoreModels(unittest.TestCase):
         from otomoto.mercedes_c63_w205 import CONFIG
         self.assertEqual((_url_year_range(CONFIG.list_url), _url_range(CONFIG.list_url, "cc")), ((2014, 2021), (3900, 4100)))
 
+    def test_e63_w213(self):
+        for vin in ("WDD2130891A000001", "W1K2132891A000001"):
+            self.check("mercedes_e63_w213", True, vin=vin, year=2020, engine_cc=3982, power_hp=612)
+        self.check("mercedes_e63_w213", False, vin="WDD2120921A000001", year=2016, engine_cc=5461, power_hp=585)
+        from base_scraper import _url_range
+        from otomoto.mercedes_e63_w213 import CONFIG
+        self.assertEqual((_url_range(CONFIG.list_url, "cc"), _url_range(CONFIG.list_url, "power")), ((3900, 4100), (550, None)))
+
+
 
 class TestPlateReject(CepikCarMixin, ScrapingTestCase):
     """Rejecting a plate (missing or wrong) removes it from the car, with undo."""
@@ -1748,7 +1757,7 @@ class TestNewModelRules(unittest.TestCase):
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model
-        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x", "c63_w205"):
+        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x", "c63_w205", "e63_w213"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
@@ -1758,6 +1767,7 @@ class TestNewModelRules(unittest.TestCase):
                                  ("bmw_m5_e60", "E60 M5"),
                                  ("bmw_m3_e9x", "E9x M3"),
                                  ("c63_w205", "W205 C63 AMG"),
+                                 ("e63_w213", "W213 E63 AMG"),
                                  ):
             self.assertEqual(get_model(model_id)["variant"], variant)
             self.assertIn(model_id, {c.model_id for c in run_all.ALL_FLEET})

@@ -490,6 +490,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'Mercedes-Benz' AND v.variant = 'W212 E63 AMG'"
     },
     {
+        "id": "e63_w213",
+        "name": "Mercedes E63 AMG (W213)",
+        "make": "Mercedes-Benz",
+        "model": "Klasa E",
+        "variant": "W213 E63 AMG",
+        "years": "2016–2023",
+        "engine": "4.0L V8 Biturbo M177 · 571-612 HP · 4MATIC+",
+        "where": "v.make = 'Mercedes-Benz' AND v.variant = 'W213 E63 AMG'"
+    },
+    {
         "id": "s_w140",
         "name": "Mercedes Klasa S (W140)",
         "make": "Mercedes-Benz",

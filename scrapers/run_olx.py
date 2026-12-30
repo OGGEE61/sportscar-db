@@ -71,6 +71,7 @@ from olx.bmw_m140i_f20 import CONFIG as M140I_OLX
 from olx.bmw_m240i import CONFIG as M240I_OLX
 from olx.mercedes_e63_w211 import CONFIG as E63_W211_OLX
 from olx.mercedes_e63_w212 import CONFIG as E63_W212_OLX
+from olx.mercedes_e63_w213 import CONFIG as E63_W213_OLX
 from olx.mercedes_c63_w205 import CONFIG as C63_W205_OLX
 from olx.mercedes_s_w140 import CONFIG as S_W140_OLX
 from olx.mercedes_e_w124 import CONFIG as E_W124_OLX
@@ -128,6 +129,7 @@ ALL_OLX_FLEET = [
     M240I_OLX,
     E63_W211_OLX,
     E63_W212_OLX,
+    E63_W213_OLX,
     C63_W205_OLX,
     S_W140_OLX,
     E_W124_OLX,
@@ -198,7 +200,8 @@ SCRAPER_MAP = {
     "z3_m": [Z3_M_OLX],
     "r8": [R8_V8_OLX, R8_V10_OLX],
     "macan": [MACAN_OLX],
-    "e63": [E63_W211_OLX, E63_W212_OLX],
+    "e63": [E63_W211_OLX, E63_W212_OLX, E63_W213_OLX],
+    "e63_w213": [E63_W213_OLX],
     "e63_w211": [E63_W211_OLX],
     "e63_w212": [E63_W212_OLX],
     "w140": [S_W140_OLX],

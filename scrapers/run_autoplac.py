@@ -58,6 +58,7 @@ from autoplac.mercedes_sl55_r230 import CONFIG as SL55_R230_AUTOPLAC
 from autoplac.mercedes_cl55_c215 import CONFIG as CL55_C215_AUTOPLAC
 from autoplac.mercedes_e63_w211 import CONFIG as E63_W211_AUTOPLAC
 from autoplac.mercedes_e63_w212 import CONFIG as E63_W212_AUTOPLAC
+from autoplac.mercedes_e63_w213 import CONFIG as E63_W213_AUTOPLAC
 from autoplac.mercedes_c63_w205 import CONFIG as C63_W205_AUTOPLAC
 from autoplac.mercedes_s_w140 import CONFIG as S_W140_AUTOPLAC
 from autoplac.mercedes_e_w124 import CONFIG as E_W124_AUTOPLAC
@@ -122,6 +123,7 @@ MERCEDES_FLEET = [
     CL55_C215_AUTOPLAC,
     E63_W211_AUTOPLAC,
     E63_W212_AUTOPLAC,
+    E63_W213_AUTOPLAC,
     S_W140_AUTOPLAC,
     E_W124_AUTOPLAC,
     W201_AUTOPLAC,
@@ -193,7 +195,8 @@ SCRAPER_MAP = {
     "s55":      [S55_W220_AUTOPLAC],
     "sl55":     [SL55_R230_AUTOPLAC],
     "cl55":     [CL55_C215_AUTOPLAC],
-    "e63":      [E63_W211_AUTOPLAC, E63_W212_AUTOPLAC],
+    "e63":      [E63_W211_AUTOPLAC, E63_W212_AUTOPLAC, E63_W213_AUTOPLAC],
+    "e63_w213": [E63_W213_AUTOPLAC],
     "e63_w211": [E63_W211_AUTOPLAC],
     "e63_w212": [E63_W212_AUTOPLAC],
     "w140":     [S_W140_AUTOPLAC],
