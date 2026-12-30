@@ -13,7 +13,7 @@ from webapp.services import verification
 from webapp.services.photos import store_photo
 from webapp.services.plates import (REGISTERED_HINTS, card_plates, check_card_in_cepik, normalize_plate, plate_card_hints, settle_vin_status,
                                     plate_check_plan)
-from validation import MARKETS, MIN_FIRST_REGISTRATION_YEAR, ORIGIN_UNKNOWN, OVERSEAS_ORIGINS, is_valid_first_registration_date
+from validation import ORIGIN_CHOICES, MIN_FIRST_REGISTRATION_YEAR, ORIGIN_UNKNOWN, OVERSEAS_ORIGINS, is_valid_first_registration_date
 
 bp = Blueprint("vehicles", __name__)
 
@@ -342,7 +342,7 @@ def to_check_context(conn, vin, message=None, ok=True, needs_force=False):
         FROM vehicles v WHERE vin = ? AND {verification.origin_open_sql("v")}
     """, (vin,)).fetchone()
     return {"vin": vin, "card": card, "notes": verification.review_notes(conn, vin=vin), "origin": origin,
-            "markets": MARKETS, "unknown": ORIGIN_UNKNOWN,
+            "markets": ORIGIN_CHOICES, "unknown": ORIGIN_UNKNOWN,
             "topics": verification.NOTE_TOPICS, "message": message, "ok": ok, "needs_force": needs_force}
 
 

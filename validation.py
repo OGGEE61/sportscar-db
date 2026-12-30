@@ -179,6 +179,9 @@ def is_north_american_bmw_vin(vin: str, year) -> bool:
 
 # The markets a car's origin is told as, by Bielik (enrich_with_bielik.py) and on the origin review page
 MARKETS = ["Polska", "Europa", "USA", "Kanada", "Japonia", "Szwajcaria", "Zatoka Perska"]
+# What a reviewer can decide: the markets, plus "USA/Kanada" for a North American car whose VIN and
+# ads do not say which of the two (the market resolver stores it too). Not offered to Bielik.
+ORIGIN_CHOICES = ["Polska", "Europa", "USA", "Kanada", "USA/Kanada", "Japonia", "Szwajcaria", "Zatoka Perska"]
 # The origin market a reviewer sets when no market can be told (the Weryfikacja page, the car page)
 ORIGIN_UNKNOWN = "nieznany"
 

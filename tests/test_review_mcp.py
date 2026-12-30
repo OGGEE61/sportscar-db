@@ -172,6 +172,16 @@ class TestDecisions(ReviewMcpCase):
         self.assertEqual(mcp_server.set_origin_market(KNOWN, "USA"), "Zapisano rynek: USA.")
         self.assertEqual(json.loads(mcp_server.list_origin_conflicts())["conflicts"], 0)
 
+    def test_usa_kanada_can_be_decided(self):
+        # A North American VIN tells neither country: the reviewer can say just that
+        self.assertEqual(mcp_server.set_origin_market(KNOWN, "USA/Kanada"), "Zapisano rynek: USA/Kanada.")
+        conn = db.get_db()
+        row = conn.execute("SELECT origin_market, origin_checked_at FROM vehicles WHERE vin = ?", (KNOWN,)).fetchone()
+        conn.close()
+        self.assertEqual(row["origin_market"], "USA/Kanada")
+        self.assertIsNotNone(row["origin_checked_at"])
+        self.assertIn("USA/Kanada", json.loads(mcp_server.list_origin_conflicts())["markets"])
+
 
 class TestCarChecks(ReviewMcpCase):
     """KNOWN: a Polish car whose ad says it was damaged (a text mark), with a CEPiK report.
