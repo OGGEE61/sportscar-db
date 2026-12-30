@@ -196,3 +196,23 @@ class TestDealerNewRule(unittest.TestCase):
         self.assertFalse(self.check(2026, 20000))
         self.assertFalse(self.check(2026, None))
         self.assertFalse(self.check(None, 5))
+
+
+class TestNorthAmericanBmwVin(unittest.TestCase):
+    def test_check_digit(self):
+        from validation import has_check_digit
+        self.assertTrue(has_check_digit("1M8GDM9AXKP042788"))     # the textbook example, X for 10
+        self.assertTrue(has_check_digit("WBSJF0C56KB447619"))
+        self.assertFalse(has_check_digit("WBSJF0C55KB447619"))
+        self.assertFalse(has_check_digit("WBSJF0C56KB44761"))
+
+    def test_only_a_bmw_with_a_check_digit_and_its_model_year(self):
+        from validation import is_north_american_bmw_vin as na
+        self.assertTrue(na("WBSJF0C56KB447619", 2019))            # M5 F90, US: K = 2019
+        self.assertTrue(na("5UXTY9C07M9F31639", 2020))            # model year one ahead
+        self.assertTrue(na("3MW53CM05N8C47114", 2022))
+        self.assertFalse(na("WBSJF0C56KB447619", 2015))           # the year does not fit
+        self.assertFalse(na("WBSJF01020G966173", 2018))           # European M5: "0" for the year
+        self.assertFalse(na("WBA81FY080FT79816", 2024))
+        self.assertFalse(na("WUAZZZ8V4J1903428", 2018))           # an Audi: European VINs carry both
+        self.assertFalse(na("WBSJF0C56KB447619", None))

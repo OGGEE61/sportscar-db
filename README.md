@@ -55,7 +55,7 @@ first registration date, close VINs) and proposes merges. A person approves ever
 | **Pulpit** (`/`) | Totals, charts (makes, price ranges, weekly volume, map), newest sightings |
 | **Modele** (`/models`) | One model: median and average price, price vs mileage, table of its cars. "Tylko z VIN-em" (default) or "Wszystkie", which adds cars without a VIN |
 | **Auta** (`/vehicles`) | Every car, with filters and sorting |
-| **Poznań** (`/poznan`) | Newest ads around Poznań, each with its price against the median of similar cars |
+| **Dla mnie** (`/dla-mnie`) | Active ads of the models I am looking for (no damage, not from North America), scored: points for a price under the median of similar cars, a low mileage, being close to Poznań and the equipment. `/poznan` redirects here |
 | **Ulubione** (`/favorites`) | Cars you starred (the star sits next to every VIN) |
 | **Kolejka** (`/review`) | New listings to approve or reject |
 | **Weryfikacja** (`/verify`) | Every car with something left to check, one row per car: its plate card, CEPiK miss, origin conflict and review notes; search by car ID, VIN or plate |
@@ -194,8 +194,8 @@ webapp/
   helpers.py           # SQL fragments shared by pages (car badges, visibility), parsing helpers
   model_catalog.py     # the models shown on /models
   regions.py           # city → voivodeship, distance from Poznań
-  services/            # listing approval, deals, photos, plates, R2, stored cache
-  blueprints/          # routes: auth, dashboard, vehicles, deals, review, plates, cepik, api
+  services/            # listing approval, shortlist and market prices, photos, plates, R2, stored cache
+  blueprints/          # routes: auth, dashboard, vehicles, shortlist, review, plates, cepik, api
 templates/             # Jinja templates; _car_flags.html holds the badges every page uses
 scrapers/
   base_scraper.py      # the scraping engine: list pages, details, VIN reveal limits, API calls

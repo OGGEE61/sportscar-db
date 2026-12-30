@@ -1,8 +1,10 @@
 """/dla-mnie: the active ads of the models the user wants to buy, within a mileage and a price, without a
-damage or an origin that means one, best equipped first."""
+damage or an origin that means one, scored for the price against the market, the mileage, the distance
+from Poznań and the equipment."""
 import os
 import sys
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -16,8 +18,12 @@ from app import app
 from webapp.services import shortlist as sl
 
 
+def seen(days_ago=0):
+    return (datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S")
+
+
 def ad(vin="V1", model="Seria 3", variant="M340i G20", year=2020, power=374, price=200000, km=60000, **extra):
-    return dict({"vin": vin, "model": model, "variant": variant, "year": year, "power_hp": power, "price_pln": price,
+    return dict({"vin": vin, "make": "BMW", "model": model, "observed_at": seen(), "removed_at": None, "variant": variant, "year": year, "power_hp": power, "price_pln": price,
                  "mileage_km": km, "listed_at": "2026-12-20 10:00:00", "title": "", "equipment": "", "ai_equipment": "",
                  "description": "", "damaged": 0, "damage_history": 0, "past_damage": None, "import_offer": 0,
                  "origin_market": None, "first_owner": None}, **extra)
@@ -44,9 +50,11 @@ class TestWhich(unittest.TestCase):
 
     def test_a_car_with_a_past_or_from_america_is_left_out_and_counted(self):
         ads = [ad("A", damaged=1), ad("B", damage_history=1), ad("C", past_damage="po szkodzie"), ad("D", import_offer=1),
-               ad("E", origin_market="USA"), ad("F", origin_market="Kanada"), ad("GOOD", origin_market="Polska")]
+               ad("E", origin_market="USA"), ad("F", origin_market="Kanada"), ad("GOOD", origin_market="Polska"),
+               ad("5UXTY9C07M9F31639", model="X3", variant="M40i G01", year=2021),     # a US-built X3, origin not known
+               ad("WBA81FY080FT79816", year=2024)]                                    # a European one
         result = sl.shortlist(ads)
-        self.assertEqual(([i["vin"] for i in result["items"]], result["left_out"]), (["GOOD"], 6))
+        self.assertEqual((sorted(i["vin"] for i in result["items"]), result["left_out"]), (["GOOD", "WBA81FY080FT79816"], 7))
 
     def test_a_car_on_two_sites_shows_once_by_its_lowest_price(self):
         self.assertEqual([i["price_pln"] for i in sl.shortlist([ad(price=210000), ad(price=190000)])["items"]], [190000])
@@ -96,6 +104,55 @@ class TestEquipment(unittest.TestCase):
     def test_best_equipped_first(self):
         poor, rich = ad("POOR"), ad("RICH", equipment="Head-Up, panorama, skóra, Harman")
         self.assertEqual([i["vin"] for i in sl.shortlist([poor, rich], sort="equipment")["items"]], ["RICH", "POOR"])
+
+
+class TestScore(unittest.TestCase):
+    def parts(self, **item):
+        return sl.score_parts(dict({"cmp": None, "mileage_km": None, "km": None, "in_region": False,
+                                    "options": [], "signs": []}, **item))
+
+    def test_points_for_price_mileage_distance_and_equipment(self):
+        self.assertEqual(self.parts(cmp={"diff": -0.16}, mileage_km=29000, km=0, options=list("abcdef"), signs=list("gh")),
+                         [("cena −16% wobec rynku", 3), ("29 tys. km", 3), ("w Poznaniu", 3), ("bogate wyposażenie", 2)])
+        self.assertEqual(self.parts(cmp={"diff": -0.10}, mileage_km=50000, km=100, options=list("abcde")),
+                         [("cena −10% wobec rynku", 2), ("50 tys. km", 1), ("100 km od Poznania", 2), ("bogate wyposażenie", 1)])
+        self.assertEqual(self.parts(cmp={"diff": 0.11}, mileage_km=80000, km=201), [("cena +11% wobec rynku", -1)])
+        self.assertEqual(self.parts(cmp={"diff": 0.04}, km=None, in_region=True), [("Wielkopolska", 1)])
+        self.assertEqual(self.parts(), [])
+
+    def test_a_price_too_low_to_trust_and_a_mistyped_mileage_earn_nothing(self):
+        self.assertEqual(self.parts(cmp={"diff": -0.45}), [("cena −45% wobec rynku: podejrzanie tanio (cesja? szkoda?)", 0)])
+        self.assertEqual(sl.score_parts(dict(year=2021, mileage_km=205, cmp=None, km=None), this_year=2026), [])
+        self.assertEqual(sl.score_parts(dict(year=2026, mileage_km=500, cmp=None, km=None), this_year=2026), [("500 km", 3)])
+
+    def market(self, price=200000, n=5, **extra):
+        # Sold ads of the same model: the market, not the list
+        return [ad(f"M{i}", price=price, removed_at=seen(10), observed_at=seen(10), **extra) for i in range(n)]
+
+    def test_sold_ads_are_the_market_and_only_active_ones_are_listed(self):
+        rows = self.market() + [ad("CHEAP", price=170000), ad("GONE", observed_at=seen(40))]
+        items = sl.shortlist(rows)["items"]
+        self.assertEqual([i["vin"] for i in items], ["CHEAP"])
+        self.assertEqual((items[0]["cmp"]["median"], items[0]["cmp"]["count"]), (200000, 6))   # GONE is still the market
+        self.assertIn(("cena −15% wobec rynku", 3), items[0]["score_parts"])
+
+    def test_the_best_scored_first_and_the_other_orders(self):
+        rows = self.market() + [ad("NEAR", location_city="Luboń", km=60000),                    # 3 + 1
+                                ad("CHEAP", price=150000, location_city="Kraków", km=45000),    # 3 + 2
+                                ad("LOWKM", km=20000, location_city="Warszawa")]                # 3
+        order = lambda sort: [i["vin"] for i in sl.shortlist(rows, sort=sort)["items"]]
+        self.assertEqual(order("score"), ["CHEAP", "NEAR", "LOWKM"])
+        self.assertEqual(order("deal")[0], "CHEAP")
+        self.assertEqual(order("near"), ["NEAR", "CHEAP", "LOWKM"])     # unknown distances last, cheaper first
+
+    def test_the_distance_choice(self):
+        rows = [ad("POZ", location_city="Poznań"), ad("KONIN", location_city="Konin", location_region="Wielkopolskie"),
+                ad("WAW", location_city="Warszawa", location_region="Mazowieckie")]
+        pick = lambda key: sorted(i["vin"] for i in sl.shortlist(rows, range_key=key)["items"])
+        self.assertEqual(pick("all"), ["KONIN", "POZ", "WAW"])
+        self.assertEqual(pick("woj"), ["KONIN", "POZ"])
+        self.assertEqual(pick("50"), ["POZ"])
+        self.assertEqual(pick("evil"), ["KONIN", "POZ", "WAW"])
 
 
 class TestFlags(unittest.TestCase):
@@ -167,6 +224,12 @@ class TestPage(unittest.TestCase):
         self.assertIn("Head-Up", html)
         self.assertIn("Brak pasujących", self.client.get("/api/dla-mnie?model=rs4").get_data(as_text=True))
         self.assertNotIn("było ", html)                     # one price so far
+        self.assertIn("pkt</span>", html)
+        self.assertIn("55 tys. km +1", html)
+        self.assertIn("Za mało podobnych aut do porównania", html)
+        page = self.client.get("/dla-mnie?km=50&sort=near").get_data(as_text=True)
+        self.assertIn('hx-get="/api/dla-mnie?model=all&amp;sort=near&amp;km=50"', page.replace("&sort", "&amp;sort").replace("&km", "&amp;km"))
+        self.assertIn("Brak pasujących", self.client.get("/api/dla-mnie?km=50").get_data(as_text=True))   # no place known
 
     def test_a_cut_price_shows_the_first_one(self):
         conn = db.get_db()

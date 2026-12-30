@@ -211,7 +211,7 @@ class TestStoredCache(LocalDbCase):
 
 
 class TestPagesReadOnlyWhatTheyShow(LocalDbCase):
-    """The model, deals and vehicles pages reach sightings through indexes, never by reading all of them."""
+    """The model, Dla mnie and vehicles pages reach sightings through indexes, never by reading all of them."""
 
     def plans_of(self, path):
         import re
@@ -259,7 +259,7 @@ class TestPagesReadOnlyWhatTheyShow(LocalDbCase):
             conn.close()
 
     def test_no_full_scan_of_sightings(self):
-        for path in ("/models?model=m5_f90", "/api/poznan?km=50&days=30", "/vehicles"):
+        for path in ("/models?model=m5_f90", "/api/dla-mnie", "/vehicles"):
             self.assertEqual(self.plans_of(path), [], path)
 
     def test_models_page_takes_each_cars_newest_sighting(self):

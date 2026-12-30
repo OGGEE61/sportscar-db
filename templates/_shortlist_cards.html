@@ -9,6 +9,8 @@
              class="w-100 h-100 rounded-top" style="object-fit: cover;" onerror="this.remove()">
         {% endif %}
         {% if d.haggle %}<span class="badge bg-warning text-dark position-absolute top-0 start-0 m-2">Do negocjacji</span>{% endif %}
+        <span class="badge {{ 'bg-success' if d.score >= 6 else 'bg-primary' if d.score >= 3 else 'bg-secondary' }} position-absolute top-0 end-0 m-2 fs-6"
+              title="Punkty: {% for label, points in d.score_parts %}{{ label }}{% if points %} {{ '%+d'|format(points) }}{% endif %}{% if not loop.last %}, {% endif %}{% else %}brak{% endfor %}">{{ d.score }} pkt</span>
         {% if d.age_days is not none %}<span class="badge bg-dark bg-opacity-75 position-absolute bottom-0 end-0 m-2">{% if d.age_days == 0 %}dziś{% elif d.age_days == 1 %}1 dzień{% else %}{{ d.age_days }} dni{% endif %} na rynku</span>{% endif %}
       </a>
       <div class="card-body d-flex flex-column">
@@ -25,6 +27,18 @@
           było {{ pc.from|num }} zł ({{ ("−" if pc.pct < 0 else "+") ~ ("%g"|format(pc.pct|abs))|replace(".", ",") }}%)
         </div>
         {% endif %}
+        <div class="small text-muted mb-1">
+          {% if d.cmp %}
+          {%- set pct = (d.cmp.diff * 100)|round|int %}
+          <span class="{{ 'text-success fw-semibold' if d.verdict == 'deal' else 'text-danger' if d.verdict == 'pricey' else 'text-body' }}">{{ "+" if pct > 0 else "" }}{{ pct }}% wobec mediany</span>
+          · {{ d.cmp.median|num }} zł z {{ d.cmp.count }} aut ({{ d.cmp.basis }})
+          {% else %}Za mało podobnych aut do porównania{% endif %}
+        </div>
+        {% if d.score_parts %}
+        <div class="small mb-1">
+          {% for label, points in d.score_parts %}<span class="badge {{ 'bg-primary-subtle text-primary-emphasis' if points > 0 else 'bg-danger-subtle text-danger-emphasis' if points < 0 else 'bg-warning-subtle text-warning-emphasis' }} me-1">{{ label }}{% if points %} {{ '%+d'|format(points) }}{% endif %}</span>{% endfor %}
+        </div>
+        {% endif %}
         <div class="small mb-1">
           {% for s in d.signs %}<span class="badge bg-success-subtle text-success-emphasis me-1">{{ s }}</span>{% endfor %}
         </div>
@@ -32,7 +46,7 @@
           {% if d.options %}{{ d.options|join(" · ") }}{% else %}Wyposażenie nierozpoznane w ogłoszeniu{% endif %}
         </div>
         <div class="mt-auto d-flex justify-content-between align-items-center small">
-          <span><i class="bi bi-geo-alt text-muted"></i> {{ d.location_city or '—' }}</span>
+          <span><i class="bi bi-geo-alt text-muted"></i> {{ d.place or d.location_city or '—' }}{% if d.km %} <span class="text-muted">({{ d.km }} km)</span>{% endif %}</span>
           <span class="text-nowrap">
             {{ source_badge(d.source) }}
             {% if d.source_url %}<a href="{{ d.source_url }}" target="_blank" rel="noopener" class="ms-1" title="Otwórz ogłoszenie"><i class="bi bi-box-arrow-up-right"></i></a>{% endif %}
@@ -44,7 +58,7 @@
   {% endfor %}
 {% if remaining %}
 <div class="col-12 text-center">
-  <button class="btn btn-outline-secondary btn-sm" hx-get="/api/dla-mnie?model={{ model }}&sort={{ sort }}&page={{ next_page }}"
+  <button class="btn btn-outline-secondary btn-sm" hx-get="/api/dla-mnie?model={{ model }}&sort={{ sort }}&km={{ range_key }}&page={{ next_page }}"
           hx-target="closest div" hx-swap="outerHTML">Pokaż więcej ({{ remaining }})</button>
 </div>
 {% endif %}

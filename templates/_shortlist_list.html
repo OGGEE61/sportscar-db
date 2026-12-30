@@ -1,7 +1,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 small text-muted">
   <span>
     {% if found %}{{ found }} {{ "auto" if found == 1 else "aut" }}{% else %}Brak aut{% endif %}
-    pasujących do kryteriów{% if left_out %}; pominięto {{ left_out }} z powodu szkody, oferty importera lub pochodzenia z USA i Kanady{% endif %}.
+    pasujących do kryteriów{% if left_out %}; pominięto {{ left_out }} z powodu szkody, oferty importera lub pochodzenia z USA i Kanady (u BMW także po VIN-ie){% endif %}.
   </span>
 </div>
 
@@ -12,7 +12,7 @@
 {% else %}
 <div class="text-center text-muted py-5">
   <i class="bi bi-search fs-2 d-block mb-2"></i>
-  Brak pasujących aut. Spróbuj innego modelu.
+  Brak pasujących aut. Spróbuj innego modelu albo większej odległości.
 </div>
 {% endif %}
 
@@ -21,4 +21,11 @@
   (powyżej {{ "{:,}".format(price_wish).replace(",", " ") }} zł oznaczone „Do negocjacji”). Pomijam auta z oznaczeniem uszkodzonego,
   ze szkodą w historii lub w ogłoszeniu, oferty importerów i auta z USA i Kanady. Wyposażenie rozpoznaję po opisie ogłoszenia,
   więc auto bez opisu może wyglądać na uboższe. Jedno auto z kilku ogłoszeń pokazuję raz, po najniższej cenie.
+</p>
+<p class="small text-muted mt-2 mb-0">
+  Punkty: cena co najmniej 5% / 10% / 15% poniżej mediany +1 / +2 / +3 (ponad 30% poniżej: bez punktów, bo to zwykle odstępne z cesji albo auto po szkodzie), ponad 10% powyżej −1; przebieg poniżej
+  75 / 50 / 30 tys. km +1 / +2 / +3; do 200 / 100 / 50 km od Poznania +1 / +2 / +3 (Wielkopolska bez znanej
+  odległości +1); 5 / 8 rozpoznanych elementów wyposażenia i dobrych znaków +1 / +2. Mediana to środkowa cena tego
+  samego modelu i wersji z roczników ±1 (gdy jest ich mniej niż 5: ±2, potem ±3), z ogłoszeń z ostatnich
+  {{ compare_days }} dni, także sprzedanych; aut uszkodzonych nie porównuję. Odległość w linii prostej od centrum Poznania.
 </p>

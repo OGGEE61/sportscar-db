@@ -1,26 +1,44 @@
 """The /dla-mnie page: active ads of the models the user is looking to buy, as a nice car to drive, not
 a project: up to MAX_KM, up to PRICE_WISH (to PRICE_SHOW, marked as one to haggle over), no damage, not
-from North America, best equipped first.
+from North America, the best scored first.
 
 WATCH names the models (one chip each). An ad is left out when it is marked damaged, its car has a
 damage in its history, the ad tells of a past damage, it is an importer's offer, or the car comes
-from the USA or Canada (presumed damaged): the page counts how many it left out. Equipment is read
+from the USA or Canada (presumed damaged; a BMW also by its VIN): the page counts how many it left out. Equipment is read
 from the ad's equipment list, title and the start of its description by looking for known options
-(EQUIPMENT); more of them, higher on the page.
+(EQUIPMENT).
+
+Each ad gets points (score_parts) for a price under the market (webapp.services.deals: the median of
+the same model's ads from the last COMPARE_DAYS days, sold ones included), a low mileage, being close
+to Poznań and a rich equipment; the page sorts by their sum. One query loads the watched models' ads
+of those days: the sold ones are the market, the active ones the list.
 """
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from validation import OVERSEAS_ORIGINS
+from validation import OVERSEAS_ORIGINS, is_north_american_bmw_vin
 from webapp.helpers import damaged_ad_sql
+from webapp.regions import km_from_poznan, place_name, resolve_region
+from webapp.services import deals
 
 MAX_KM = 100000
 PRICE_WISH = 250000          # what the user wants to pay at most
 PRICE_SHOW = 275000          # shown too, marked: the price may come down
-SORTS = ("new", "oldest", "equipment", "price")
+SORTS = ("score", "new", "oldest", "deal", "near", "equipment", "price")
+RANGES = {"all": None, "woj": None, "100": 100, "50": 50}   # km from Poznań; "woj": in Wielkopolska
 PAGE_SIZE = 30                # ads per load: one query for their markers, a light page
 LOOKBACK_DAYS = 30           # an ad not seen for this long is gone, whatever its last sighting said
 DESCRIPTION_CHARS = 1500
+
+# Points for what makes an ad worth a look, summed into its score (score_parts)
+PRICE_POINTS = ((-0.15, 3), (-0.10, 2), (-0.05, 1))   # at least this far under the market median
+PRICEY = (0.10, -1)                                   # more than 10% over it
+TOO_CHEAP = -0.30    # further under the median the price is a leasing transfer fee, a damaged car or a lure: no points
+MILEAGE_POINTS = ((30000, 3), (50000, 2), (75000, 1))  # under this many km
+NEW_CAR_KM = 1000    # under this a car older than a year has a mistyped mileage: no points
+DISTANCE_POINTS = ((50, 3), (100, 2), (200, 1))        # at most this far from Poznań
+REGION_POINTS = 1                                     # in Wielkopolska, the place not in the distance table
+EQUIPMENT_POINTS = ((8, 2), (5, 1))                    # at least this many options and good signs
 
 # key, label, model_id (the index the query starts from), and what tells the entries of one model apart
 WATCH = [
@@ -66,9 +84,9 @@ SELECT o.vin, o.source, o.source_listing_id, o.source_url, o.title, o.price_pln,
         WHERE f.source = p.source AND f.source_listing_id = p.source_listing_id AND f.excluded_reason IS NULL
           AND f.price_pln > 0
         ORDER BY f.observed_at LIMIT 1) AS first_price,
-       v.make, v.model, v.variant, v.year, v.power_hp, v.photo, v.origin_market,
+       o.removed_at, v.make, v.model, v.variant, v.year, v.power_hp, v.photo, v.origin_market,
        p.past_damage, p.import_offer, p.first_owner, p.registered_in_pl, p.equipment, p.ai_equipment,
-       SUBSTR(p.raw_description, 1, {chars}) AS description,
+       CASE WHEN o.removed_at IS NULL THEN SUBSTR(p.raw_description, 1, {chars}) END AS description,
        """ + damaged_ad_sql("o") + """ AS damaged,
        EXISTS (SELECT 1 FROM condition_reports cr WHERE cr.vin = o.vin AND cr.accident_free = 0) AS damage_history
 FROM vehicles v
@@ -77,7 +95,7 @@ JOIN listing_observations o ON o.id = (
     SELECT x.id FROM listing_observations x
     WHERE x.source = p.source AND x.source_listing_id = p.source_listing_id AND x.excluded_reason IS NULL
     ORDER BY x.observed_at DESC, x.id DESC LIMIT 1)
-WHERE v.model_id IN ({model_ids}) AND o.removed_at IS NULL AND o.price_pln > 0
+WHERE v.model_id IN ({model_ids}) AND o.price_pln > 0
   AND o.observed_at >= datetime('now', ?) AND ({watched})
 """
 
@@ -97,11 +115,12 @@ def _watched_sql():
 
 
 def load_listings(conn):
-    """The latest sighting of every active ad of a watched model (one query)."""
+    """The latest sighting of every ad of a watched model seen in the last COMPARE_DAYS days, sold ones
+    too (the market); only the active ones carry their description (one query)."""
     model_ids = ", ".join(f"'{m}'" for m in sorted({w["model_id"] for w in WATCH}))
     sql = (LISTINGS_SQL.replace("{chars}", str(DESCRIPTION_CHARS)).replace("{watched}", _watched_sql())
            .replace("{model_ids}", model_ids))
-    return [dict(r) for r in conn.execute(sql, (f"-{LOOKBACK_DAYS} days",)).fetchall()]
+    return [dict(r) for r in conn.execute(sql, (f"-{deals.COMPARE_DAYS} days",)).fetchall()]
 
 
 def model_key(item):
@@ -126,6 +145,8 @@ def left_out(item):
         return "oferta importera"
     if item.get("origin_market") in OVERSEAS_ORIGINS:
         return "auto z USA lub Kanady"
+    if is_north_american_bmw_vin(item.get("vin"), item.get("year")):
+        return "VIN z rynku Ameryki Północnej"
     return None
 
 
@@ -160,19 +181,71 @@ def price_change(item):
     return {"from": first, "pct": round((now - first) / first * 100, 1)}
 
 
-def shortlist(listings, model="all", sort="new"):
+def _first(tiers, reached):
+    """The points of the first tier whose bound the value reaches, else 0."""
+    return next((points for bound, points in tiers if reached(bound)), 0)
+
+
+def score_parts(item, this_year=None):
+    """[(label, points)] for the price against the market, the mileage, the distance from Poznań and the
+    equipment: what earns or costs points, and a warning (0 points) for a price too low to trust."""
+    parts = []
+    if cmp := item.get("cmp"):
+        diff, pct = cmp["diff"], round(cmp["diff"] * 100)
+        label = f"cena {'+' if pct > 0 else '−' if pct < 0 else ''}{abs(pct)}% wobec rynku"
+        if diff < TOO_CHEAP:
+            parts.append((label + ": podejrzanie tanio (cesja? szkoda?)", 0))
+        elif points := PRICEY[1] if diff > PRICEY[0] else _first(PRICE_POINTS, lambda bound: diff <= bound):
+            parts.append((label, points))
+    mileage = item.get("mileage_km")
+    this_year = this_year or datetime.now(timezone.utc).year
+    mistyped = mileage is not None and mileage < NEW_CAR_KM and (item.get("year") or this_year) < this_year - 1
+    if mileage is not None and not mistyped and (points := _first(MILEAGE_POINTS, lambda bound: mileage < bound)):
+        parts.append((f"{round(mileage / 1000)} tys. km" if mileage >= NEW_CAR_KM else f"{mileage} km", points))
+    km = item.get("km")
+    if km is not None:
+        if points := _first(DISTANCE_POINTS, lambda bound: km <= bound):
+            parts.append(("w Poznaniu" if km == 0 else f"{km} km od Poznania", points))
+    elif item.get("in_region"):
+        parts.append(("Wielkopolska", REGION_POINTS))
+    found = len(item.get("options", [])) + len(item.get("signs", []))
+    if points := _first(EQUIPMENT_POINTS, lambda bound: found >= bound):
+        parts.append(("bogate wyposażenie", points))
+    return parts
+
+
+def _in_range(item, range_key):
+    if range_key == "woj":
+        return item["in_region"]
+    limit = RANGES.get(range_key)
+    return limit is None or (item["km"] is not None and item["km"] <= limit)
+
+
+def shortlist(listings, model="all", sort="score", range_key="all", now=None):
     """{"items", "counts" per model, "left_out" (ads within the price and mileage left out for a damage
-    or an origin), "total"} for the chosen model chip and sort. An ad without a mileage stays, marked."""
+    or an origin), "total"} for the chosen model chip, distance and sort. The listings are the market;
+    the ads seen in the last LOOKBACK_DAYS and not removed are the list. An ad without a mileage stays,
+    marked."""
+    now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+    since = (now - timedelta(days=LOOKBACK_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+    groups = deals.market(listings)
     newest = {}
     for item in listings:                        # a car sold on two sites shows once: its cheapest ad
+        if item.get("removed_at") or (item.get("observed_at") or "") < since:
+            continue
         held = newest.get(item["vin"])
         if not held or item["price_pln"] < held["price_pln"]:
             newest[item["vin"]] = item
+    range_key = range_key if range_key in RANGES else "all"
     counts = {w["key"]: 0 for w in WATCH}
     hidden, items = 0, []
     for item in newest.values():
         key = model_key(item)
         if key is None or item["price_pln"] > PRICE_SHOW or (item["mileage_km"] or 0) > MAX_KM:
+            continue
+        place = dict(km=km_from_poznan(item.get("location_city")), place=place_name(item.get("location_city")) or None,
+                     in_region=resolve_region(item.get("location_region"), item.get("location_city")) == "PL-WP")
+        if not _in_range(place, range_key):
             continue
         if left_out(item):
             hidden += 1
@@ -181,15 +254,24 @@ def shortlist(listings, model="all", sort="new"):
         if model != "all" and key != model:
             continue
         options, signs = equipment_of(item)
-        items.append(dict(item, model_key=key, options=options, signs=signs, score=len(options) + len(signs),
-                          haggle=item["price_pln"] > PRICE_WISH, age_days=age_days(item["listed_at"]),
-                          price_change=price_change(item)))
-    sort = sort if sort in SORTS else "new"
+        cmp = deals.compare(item, groups)
+        d = dict(item, **place, model_key=key, options=options, signs=signs, cmp=cmp,
+                 verdict=deals.verdict(cmp["diff"] if cmp else None), haggle=item["price_pln"] > PRICE_WISH,
+                 age_days=age_days(item["listed_at"], now), price_change=price_change(item))
+        d["score_parts"] = score_parts(d, now.year)
+        d["score"] = sum(points for _, points in d["score_parts"])
+        items.append(d)
+    sort = sort if sort in SORTS else "score"
     # Longest listed first = the oldest first sighting; an ad with no known start goes last either way
     known = [d for d in items if d["listed_at"]]
     unknown = [d for d in items if not d["listed_at"]]
     keys = {"new": lambda d: d["listed_at"], "oldest": lambda d: d["listed_at"],
-            "equipment": lambda d: (d["score"], d["listed_at"]), "price": lambda d: d["price_pln"]}
-    known.sort(key=keys[sort], reverse=sort != "oldest")
-    items = known + unknown
+            "equipment": lambda d: (len(d["options"]) + len(d["signs"]), d["listed_at"]), "price": lambda d: d["price_pln"],
+            "score": lambda d: (d["score"], d["listed_at"])}
+    if sort in ("deal", "near"):                 # what cannot be told goes last
+        value = (lambda d: d["cmp"]["diff"] if d["cmp"] else None) if sort == "deal" else (lambda d: d["km"])
+        items.sort(key=lambda d: (value(d) is None, value(d) if value(d) is not None else 0, d["price_pln"]))
+    else:
+        known.sort(key=keys[sort], reverse=sort != "oldest")
+        items = known + unknown
     return {"items": items, "counts": counts, "left_out": hidden, "total": sum(counts.values())}
