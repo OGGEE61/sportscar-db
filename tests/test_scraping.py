@@ -1161,6 +1161,15 @@ class TestDieselModels(unittest.TestCase):
         from olx.bmw_m550d import CONFIG as OLX
         self.assertFalse(OLX.validator({"year": 2018, "fuel_type": "diesel", "power_hp": 340}))  # 540d
 
+    def test_x3_m40d(self):
+        for vin in ("WBATX91050LB00001", "5UXTY9C05L9B00001"):
+            self.check("bmw_x3_m40d_g01", True, vin=vin, year=2020, fuel_type="diesel", power_hp=326)
+        self.check("bmw_x3_m40d_g01", False, vin=None, year=2020, fuel_type="petrol", power_hp=360)  # M40i
+        self.check("bmw_x3_m40d_g01", False, vin="5YMTS0C05L9B00001", year=2020, fuel_type="diesel")  # X3 M
+        self.check("bmw_x3_m40d_g01", False, vin="WBA71GP0XS9A00001", year=2024, fuel_type="diesel")  # G45
+        from olx.bmw_x3_m40d_g01 import CONFIG as OLX
+        self.assertFalse(OLX.validator({"year": 2020, "fuel_type": "diesel", "power_hp": 286}))  # 30d
+
 
 class TestPlateReject(CepikCarMixin, ScrapingTestCase):
     """Rejecting a plate (missing or wrong) removes it from the car, with undo."""
@@ -1785,7 +1794,7 @@ class TestNewModelRules(unittest.TestCase):
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model
-        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x", "c63_w205", "e63_w213", "m340d", "m550d"):
+        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x", "c63_w205", "e63_w213", "m340d", "m550d", "x3_m40d"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
@@ -1796,6 +1805,7 @@ class TestNewModelRules(unittest.TestCase):
                                  ("bmw_m3_e9x", "E9x M3"),
                                  ("c63_w205", "W205 C63 AMG"),
                                  ("e63_w213", "W213 E63 AMG"),
+                                 ("x3_m40d_g01", "M40d G01"),
                                  ("m550d", "M550d"),
                                  ("m340d_g20", "M340d G20"),
                                  ):

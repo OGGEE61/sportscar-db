@@ -207,6 +207,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND (v.model = 'X3' OR v.model = 'X3 M40i') AND (v.variant LIKE '%M40i%' OR v.variant LIKE '%G01%') AND (v.model != 'X3 M' AND v.variant NOT LIKE '%F97%')"
     },
     {
+        "id": "x3_m40d_g01",
+        "name": "BMW X3 M40d (G01)",
+        "make": "BMW",
+        "model": "X3",
+        "variant": "M40d G01",
+        "years": "2018–2024",
+        "engine": "3.0L R6 Diesel B57 · 326-340 HP · xDrive",
+        "where": "v.make = 'BMW' AND v.variant = 'M40d G01'"
+    },
+    {
         "id": "bmw_z3_m",
         "name": "BMW Z3 M (Coupe / Roadster)",
         "make": "BMW",
