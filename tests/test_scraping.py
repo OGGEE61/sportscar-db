@@ -1153,6 +1153,14 @@ class TestDieselModels(unittest.TestCase):
         self.assertEqual(_url_range(CONFIG.list_url, "power"), (330, 360))
         self.assertIn("fuel_type%5D=diesel", CONFIG.list_url)
 
+    def test_m550d(self):
+        self.check("bmw_m550d", True, vin="WBAJB91050B000001", year=2018, fuel_type="diesel", power_hp=400)
+        self.check("bmw_m550d", True, vin="WBAFV01080C000001", year=2014, fuel_type="diesel", power_hp=381)
+        self.check("bmw_m550d", False, vin=None, year=2018, fuel_type="petrol", power_hp=530)    # M550i
+        self.check("bmw_m550d", False, vin="WBSFV9C51DC772883", year=2014, fuel_type="diesel")   # an M5
+        from olx.bmw_m550d import CONFIG as OLX
+        self.assertFalse(OLX.validator({"year": 2018, "fuel_type": "diesel", "power_hp": 340}))  # 540d
+
 
 class TestPlateReject(CepikCarMixin, ScrapingTestCase):
     """Rejecting a plate (missing or wrong) removes it from the car, with undo."""
@@ -1777,7 +1785,7 @@ class TestNewModelRules(unittest.TestCase):
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model
-        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x", "c63_w205", "e63_w213", "m340d"):
+        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x", "c63_w205", "e63_w213", "m340d", "m550d"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
@@ -1788,6 +1796,7 @@ class TestNewModelRules(unittest.TestCase):
                                  ("bmw_m3_e9x", "E9x M3"),
                                  ("c63_w205", "W205 C63 AMG"),
                                  ("e63_w213", "W213 E63 AMG"),
+                                 ("m550d", "M550d"),
                                  ("m340d_g20", "M340d G20"),
                                  ):
             self.assertEqual(get_model(model_id)["variant"], variant)

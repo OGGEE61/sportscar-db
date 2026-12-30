@@ -420,6 +420,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND v.variant = 'F90 M5'"
     },
     {
+        "id": "m550d",
+        "name": "BMW M550d (F10 / F11 / G30 / G31)",
+        "make": "BMW",
+        "model": "Seria 5",
+        "variant": "M550d",
+        "years": "2012–",
+        "engine": "3.0L R6 Diesel N57S / B57S · 381-400 HP · xDrive",
+        "where": "v.make = 'BMW' AND v.variant = 'M550d'"
+    },
+    {
         "id": "m8_f9x",
         "name": "BMW M8 (F91 / F92 / F93)",
         "make": "BMW",
