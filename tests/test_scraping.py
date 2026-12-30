@@ -1101,6 +1101,19 @@ class TestMoreModels(unittest.TestCase):
         from otomoto.bmw_m5_e60 import CONFIG
         self.assertEqual((_url_year_range(CONFIG.list_url), _url_range(CONFIG.list_url, "power")), ((2004, 2010), (480, None)))
 
+    def test_m3_e9x_and_the_last_f80_year(self):
+        self.check("bmw_m3_e9x", True, vin="WBSKG91090E000001", year=2010, engine_cc=3999, power_hp=420)
+        self.check("bmw_m3_e9x", True, vin=None, year=2012, engine_cc=39990, power_hp=420)   # a typo passes
+        self.check("bmw_m3_e9x", False, vin=None, year=2014, engine_cc=2979, power_hp=431)
+        for vin in ("WBS8M91050G000001", "WBSBL91060J000001", "WBAPM71050E000001"):
+            self.check("bmw_m3_e9x", False, vin=vin, year=2013, engine_cc=3999, power_hp=420)
+        from otomoto.bmw_m3_f80 import CONFIG as F80
+        self.assertFalse(F80.validator({"year": 2014, "engine_cc": 3999, "power_hp": 420}))
+        self.assertTrue(F80.validator({"year": 2016, "engine_cc": 29793, "power_hp": 431}))
+        from base_scraper import _url_range, _url_year_range
+        from otomoto.bmw_m3_e9x import CONFIG
+        self.assertEqual((_url_year_range(CONFIG.list_url), _url_range(CONFIG.list_url, "power")), ((2007, 2014), (400, 470)))
+
 
 class TestPlateReject(CepikCarMixin, ScrapingTestCase):
     """Rejecting a plate (missing or wrong) removes it from the car, with undo."""
@@ -1725,7 +1738,7 @@ class TestNewModelRules(unittest.TestCase):
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model
-        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8"):
+        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
@@ -1733,6 +1746,7 @@ class TestNewModelRules(unittest.TestCase):
                                  ("bmw_m3_e36", "E36 M3"), ("bmw_m5_e34", "E34 M5"), ("m240i", "M240i"),
                                  ("m8_f9x", "F9x M8"),
                                  ("bmw_m5_e60", "E60 M5"),
+                                 ("bmw_m3_e9x", "E9x M3"),
                                  ):
             self.assertEqual(get_model(model_id)["variant"], variant)
             self.assertIn(model_id, {c.model_id for c in run_all.ALL_FLEET})

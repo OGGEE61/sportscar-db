@@ -64,6 +64,7 @@ from olx.bmw_m5_f10 import CONFIG as M5_F10_OLX
 from olx.bmw_m5_f90 import CONFIG as M5_F90_OLX
 from olx.bmw_m5_e60 import CONFIG as M5_E60_OLX
 from olx.bmw_m8 import CONFIG as M8_OLX
+from olx.bmw_m3_e9x import CONFIG as M3_E9X_OLX
 from olx.bmw_m340i_g20 import CONFIG as M340I_OLX
 from olx.bmw_m440i_g22 import CONFIG as M440I_OLX
 from olx.bmw_m140i_f20 import CONFIG as M140I_OLX
@@ -119,6 +120,7 @@ ALL_OLX_FLEET = [
     M5_F90_OLX,
     M5_E60_OLX,
     M8_OLX,
+    M3_E9X_OLX,
     M340I_OLX,
     M440I_OLX,
     M140I_OLX,
@@ -141,7 +143,8 @@ SCRAPER_MAP = {
     "m40i":     [X3_M40I_OLX],
     "rs3":      [RS3_8V_OLX],
     "rs3_8v":   [RS3_8V_OLX],
-    "m3":       [M3_F80_OLX, M3_E46_OLX, M3_E36_OLX],
+    "m3":       [M3_F80_OLX, M3_E9X_OLX, M3_E46_OLX, M3_E36_OLX],
+    "m3_e9x":   [M3_E9X_OLX],
     "m3_f80":   [M3_F80_OLX],
     "m3_e46":   [M3_E46_OLX],
     "m3_e36":   [M3_E36_OLX],

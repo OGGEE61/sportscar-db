@@ -38,6 +38,7 @@ from autoplac.bmw_m5_f10 import CONFIG as M5_F10_AUTOPLAC
 from autoplac.bmw_m5_f90 import CONFIG as M5_F90_AUTOPLAC
 from autoplac.bmw_m5_e60 import CONFIG as M5_E60_AUTOPLAC
 from autoplac.bmw_m8 import CONFIG as M8_AUTOPLAC
+from autoplac.bmw_m3_e9x import CONFIG as M3_E9X_AUTOPLAC
 from autoplac.bmw_m340i_g20 import CONFIG as M340I_AUTOPLAC
 from autoplac.bmw_m440i_g22 import CONFIG as M440I_AUTOPLAC
 from autoplac.bmw_m140i_f20 import CONFIG as M140I_AUTOPLAC
@@ -86,6 +87,7 @@ BMW_FLEET = [
     M2_F87_AUTOPLAC,
     M2_G87_AUTOPLAC,
     M3_F80_AUTOPLAC,
+    M3_E9X_AUTOPLAC,
     M3_E46_AUTOPLAC,
     M3_E36_AUTOPLAC,
     M4_F82_AUTOPLAC,
@@ -156,7 +158,8 @@ SCRAPER_MAP = {
     "m2":       [M2_F87_AUTOPLAC, M2_G87_AUTOPLAC],
     "m2_f87":   [M2_F87_AUTOPLAC],
     "m2_g87":   [M2_G87_AUTOPLAC],
-    "m3":       [M3_F80_AUTOPLAC, M3_E46_AUTOPLAC, M3_E36_AUTOPLAC],
+    "m3":       [M3_F80_AUTOPLAC, M3_E9X_AUTOPLAC, M3_E46_AUTOPLAC, M3_E36_AUTOPLAC],
+    "m3_e9x":   [M3_E9X_AUTOPLAC],
     "m3_f80":   [M3_F80_AUTOPLAC],
     "m3_e46":   [M3_E46_AUTOPLAC],
     "m3_e36":   [M3_E36_AUTOPLAC],

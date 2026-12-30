@@ -127,6 +127,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND v.model = 'M3' AND (v.variant LIKE '%E46%' OR (v.year >= 2000 AND v.year <= 2006))"
     },
     {
+        "id": "bmw_m3_e9x",
+        "name": "BMW M3 (E90 / E92 / E93)",
+        "make": "BMW",
+        "model": "M3",
+        "variant": "E9x M3",
+        "years": "2007–2013",
+        "engine": "4.0L V8 NA S65 · 420-450 HP · RWD",
+        "where": "v.make = 'BMW' AND v.variant = 'E9x M3'"
+    },
+    {
         "id": "bmw_m3_e36",
         "name": "BMW M3 (E36)",
         "make": "BMW",
