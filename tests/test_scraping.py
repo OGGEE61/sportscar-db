@@ -1037,6 +1037,36 @@ class TestAlpinaValidator(unittest.TestCase):
         self.check(True, validators=(olx.validator, autoplac.validator), vin="WAPB350009HE12845", title="Alpina B5 felgi Alpina Classic")
 
 
+class TestM5F90Validator(unittest.TestCase):
+    """Only F90 VINs count once the VIN is known; without one, a car from 2018 on."""
+
+    def check(self, expected, **detail):
+        from otomoto.bmw_m5_f90 import CONFIG as otomoto
+        from olx.bmw_m5_f90 import CONFIG as olx
+        from autoplac.bmw_m5_f90 import CONFIG as autoplac
+        for config in (otomoto, olx, autoplac):
+            self.assertEqual(config.validator(detail), expected, (config.source, detail))
+
+    def test_f90_vins_are_kept(self):
+        for vin in ("WBSJF0C55JB283380", "WBSJF01070BS90347", "WBS81CH060CL28441",
+                    "WBS83CH0XMCH08885", "WBS73CH06NCK25713"):
+            self.check(True, vin=vin, year=2021)
+        self.check(True, vin="WBSJF01020G965282", year=2017)
+
+    def test_the_g90_is_rejected_even_with_its_power_entered_as_600_hp(self):
+        self.check(False, vin="WBS81FK080CT70734", year=2024, power_hp=600)
+
+    def test_other_cars_are_rejected(self):
+        self.check(False, vin="WBSGV0C06MCF28124", year=2021)   # M8 Gran Coupé
+        self.check(False, vin="WBSFV9C51DC772883", year=2018)   # F10
+        self.check(False, vin="WBAJB9C50JB000000", year=2018)   # M550i
+
+    def test_without_a_vin_the_year_decides(self):
+        self.check(True, vin=None, year=2019)
+        self.check(False, vin=None, year=2017)
+        self.check(True, vin=None, year=2017, before_reveal=True)
+
+
 class TestPlateReject(CepikCarMixin, ScrapingTestCase):
     """Rejecting a plate (missing or wrong) removes it from the car, with undo."""
 
