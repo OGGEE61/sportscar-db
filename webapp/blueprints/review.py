@@ -7,7 +7,7 @@ from webapp.helpers import damage_reason_sql
 from webapp.services import damage_proposals, verification
 from webapp.services.stored_cache import stored
 from webapp.services.listings import AWAITS_REVEAL_SQL, _approve_listing, drop_cars_without_vin, has_real_vin
-from validation import IMPORT_COUNTRIES, MARKETS, ORIGIN_UNKNOWN
+from validation import IMPORT_COUNTRIES, ORIGIN_CHOICES, ORIGIN_UNKNOWN
 
 bp = Blueprint("review", __name__)
 
@@ -89,14 +89,14 @@ def origin_conflicts(conn):
 
 
 def decide_origin(conn, vin, market):
-    """Store the car's origin market as decided: one of MARKETS, the stored one, or "nieznany". It is
+    """Store the car's origin market as decided: one of ORIGIN_CHOICES, the stored one, or "nieznany". It is
     kept from then on: scraping does not overwrite it and Bielik does not flag the car again. Agreeing
     with Bielik also takes his interior colour, held back over the conflict. Returns an error message
     and HTTP status, or (None, 200)."""
     car = conn.execute("SELECT origin_market FROM vehicles WHERE vin = ?", (vin,)).fetchone()
     if not car:
         return "Nie znaleziono auta", 404
-    if market not in MARKETS and market != ORIGIN_UNKNOWN and market != car["origin_market"]:
+    if market not in ORIGIN_CHOICES and market != ORIGIN_UNKNOWN and market != car["origin_market"]:
         return "Nieznany rynek", 400
     chosen = None if market == ORIGIN_UNKNOWN else market
     conn.execute("""
@@ -142,7 +142,7 @@ def verify():
     pages = max((total + verification.VERIFY_PER_PAGE - 1) // verification.VERIFY_PER_PAGE, 1)
     return render_template("verify.html", cars=cars, total=total, counts=counts, issue=issue, q=q, page=page,
                            pages=pages, issues=verification.VERIFY_ISSUES, topics=verification.NOTE_TOPICS,
-                           markets=MARKETS, unknown=ORIGIN_UNKNOWN, PROPOSAL_KINDS=damage_proposals.KINDS)
+                           markets=ORIGIN_CHOICES, unknown=ORIGIN_UNKNOWN, PROPOSAL_KINDS=damage_proposals.KINDS)
 
 
 @bp.route("/verify/past_damage/<path:vin>", methods=["POST"])

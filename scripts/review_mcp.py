@@ -27,7 +27,7 @@ from mcp_types import ToolAnnotations
 from PIL import Image as PILImage
 
 import db
-from validation import IMPORT_COUNTRIES, MARKETS, OVERSEAS_ORIGINS, is_plausible_vin, is_valid_first_registration_date, vin_fits_make
+from validation import IMPORT_COUNTRIES, ORIGIN_CHOICES, OVERSEAS_ORIGINS, is_plausible_vin, is_valid_first_registration_date, vin_fits_make
 from webapp import media_url
 from webapp.blueprints.plates import plate_cards, review_card
 from webapp.blueprints.review import ORIGIN_UNKNOWN, decide_import_country, decide_origin, origin_conflicts
@@ -321,7 +321,7 @@ def list_origin_conflicts(limit: int = 20) -> str:
     finally:
         conn.close()
     return json.dumps({
-        "conflicts": len(cars), "markets": MARKETS + [ORIGIN_UNKNOWN],
+        "conflicts": len(cars), "markets": ORIGIN_CHOICES + [ORIGIN_UNKNOWN],
         "cars": [{**{"id": db.car_label(c["car_id"])}, **{k: c[k] for k in ("vin", "make", "model", "variant", "year", "origin_market",
                                        "ai_suggested_market", "ai_reasoning")},
            "bielik_disagrees": bool(c["ai_conflict"]),
@@ -333,8 +333,8 @@ def list_origin_conflicts(limit: int = 20) -> str:
 @server.tool(annotations=WRITE)
 def set_origin_market(vin: str, market: str) -> str:
     """Decide a car's origin market, the market it was BUILT FOR (its version), flagged by Bielik or
-    not: "Polska", "Europa", "USA", "Kanada", "Japonia", "Szwajcaria", "Zatoka Perska", or "nieznany".
-    Not where it was imported from: a European car bought at a Japanese auction stays "Europa" here
+    not: "Polska", "Europa", "USA", "Kanada", "Japonia", "Szwajcaria", "Zatoka Perska", "USA/Kanada"
+    (North American, but nothing says which of the two), or "nieznany". Not where it was imported from: a European car bought at a Japanese auction stays "Europa" here
     (set_import_country takes "Japonia"). Kept from then on: scraping does not overwrite it and
     Bielik does not flag it again. Only when the user agrees."""
     conn = _db()
