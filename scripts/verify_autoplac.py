@@ -8,7 +8,7 @@ against expectations written here, independent of the scrapers' own validators:
   WARN  power or engine size outside what the model can have (tuned cars, typos)
 
 Usage:
-    python scripts/verify_autoplac.py                 # all 44 scrapers
+    python scripts/verify_autoplac.py                 # all scrapers
     python scripts/verify_autoplac.py bmw mercedes    # run_autoplac.py targets
     python scripts/verify_autoplac.py --cache c.json  # reuse detail pages from earlier runs
 """
@@ -55,6 +55,7 @@ EXPECT = {
     ("M5", "E34 M5"):                  (290, 350, 3500, 3900),
     ("M5", "F10 M5"):                  (540, 620, 4300, 4500),
     ("M5", "F90 M5"):                  (590, 700, 4300, 4500),
+    ("M8", "F9x M8"):                  (590, 700, 4300, 4500),
     ("Seria 3", "M340i G20"):          (350, 420, 2900, 3100),
     ("Seria 4", "M440i G22"):          (350, 420, 2900, 3100),
     ("Seria 1", "M140i F20"):          (330, 370, 2900, 3100),

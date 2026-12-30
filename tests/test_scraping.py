@@ -1037,34 +1037,48 @@ class TestAlpinaValidator(unittest.TestCase):
         self.check(True, validators=(olx.validator, autoplac.validator), vin="WAPB350009HE12845", title="Alpina B5 felgi Alpina Classic")
 
 
-class TestM5F90Validator(unittest.TestCase):
-    """Only F90 VINs count once the VIN is known; without one, a car from 2018 on."""
+class TestM5F90AndM8(unittest.TestCase):
+    """M5 F90 and M8 share their searches on every market; the VIN says which a car is."""
+    MARKETS = ("otomoto", "olx", "autoplac")
 
-    def check(self, expected, **detail):
-        from otomoto.bmw_m5_f90 import CONFIG as otomoto
-        from olx.bmw_m5_f90 import CONFIG as olx
-        from autoplac.bmw_m5_f90 import CONFIG as autoplac
-        for config in (otomoto, olx, autoplac):
-            self.assertEqual(config.validator(detail), expected, (config.source, detail))
+    def configs(self, market):
+        import importlib
+        return (importlib.import_module(f"{market}.bmw_m5_f90").CONFIG,
+                importlib.import_module(f"{market}.bmw_m8").CONFIG)
 
-    def test_f90_vins_are_kept(self):
-        for vin in ("WBSJF0C55JB283380", "WBSJF01070BS90347", "WBS81CH060CL28441",
-                    "WBS83CH0XMCH08885", "WBS73CH06NCK25713"):
-            self.check(True, vin=vin, year=2021)
-        self.check(True, vin="WBSJF01020G965282", year=2017)
+    def test_the_siblings_search_the_same_urls(self):
+        for market in self.MARKETS:
+            f90, m8 = self.configs(market)
+            self.assertEqual(f90.list_url, m8.list_url, market)
+            self.assertEqual(len(f90.list_url), 2, market)
+
+    def test_the_vin_picks_the_model(self):
+        for market in self.MARKETS:
+            for config in self.configs(market):
+                for vin in ("WBSJF0C55JB283380", "WBS81CH060CL28441", "WBS73CH06NCK25713"):
+                    self.assertEqual(config.reassign({"vin": vin}).variant, "F90 M5", (market, vin))
+                for vin in ("WBSGV0C06MCF28124", "WBSAE0C08LBM00001", "WBSDZ0C08LBM00001"):
+                    self.assertEqual(config.reassign({"vin": vin}).variant, "F9x M8", (market, vin))
+                # A G90 hybrid, an Alpina B8 and an M550i are neither, and no VIN settles nothing
+                for vin in ("WBS81FK080CT70734", "WBAGX0C17PCK98406", "WBAJB9C50JB000000", None):
+                    self.assertIsNone(config.reassign({"vin": vin}), (market, vin))
 
     def test_the_g90_is_rejected_even_with_its_power_entered_as_600_hp(self):
-        self.check(False, vin="WBS81FK080CT70734", year=2024, power_hp=600)
+        for market in self.MARKETS:
+            for config in self.configs(market):
+                self.assertFalse(config.validator({"vin": "WBS81FK080CT70734", "year": 2024, "power_hp": 600,
+                                                   "title": "BMW M5"}), market)
 
-    def test_other_cars_are_rejected(self):
-        self.check(False, vin="WBSGV0C06MCF28124", year=2021)   # M8 Gran Coupé
-        self.check(False, vin="WBSFV9C51DC772883", year=2018)   # F10
-        self.check(False, vin="WBAJB9C50JB000000", year=2018)   # M550i
-
-    def test_without_a_vin_the_year_decides(self):
-        self.check(True, vin=None, year=2019)
-        self.check(False, vin=None, year=2017)
-        self.check(True, vin=None, year=2017, before_reveal=True)
+    def test_without_a_vin_the_year_or_the_title_decides(self):
+        for market in self.MARKETS:
+            f90, m8 = self.configs(market)
+            self.assertTrue(f90.validator({"year": 2019, "title": "BMW M5"}))
+            self.assertFalse(f90.validator({"year": 2017, "title": "BMW M5"}))
+            self.assertTrue(f90.validator({"year": 2017, "before_reveal": True}))
+            self.assertTrue(m8.validator({"year": 2021, "title": "BMW M8 Gran Coupe"}))
+            self.assertFalse(m8.validator({"year": 2021, "title": "BMW M5 Competition"}))
+            self.assertTrue(m8.validator({"year": 2021, "before_reveal": True}))
+            self.assertIn("Alpina", m8.title_must_not_contain)
 
 
 class TestPlateReject(CepikCarMixin, ScrapingTestCase):
@@ -1690,12 +1704,14 @@ class TestNewModelRules(unittest.TestCase):
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model
-        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i"):
+        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m8"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
         for model_id, variant in (("m440i_g22", "M440i G22"), ("m140i_f20", "M140i F20"), ("w201_cosworth", "W201 Cosworth"),
-                                 ("bmw_m3_e36", "E36 M3"), ("bmw_m5_e34", "E34 M5"), ("m240i", "M240i")):
+                                 ("bmw_m3_e36", "E36 M3"), ("bmw_m5_e34", "E34 M5"), ("m240i", "M240i"),
+                                 ("m8_f9x", "F9x M8"),
+                                 ):
             self.assertEqual(get_model(model_id)["variant"], variant)
             self.assertIn(model_id, {c.model_id for c in run_all.ALL_FLEET})
 
@@ -1773,7 +1789,7 @@ class TestUrlYearRange(unittest.TestCase):
         import run_all
         lo, hi = years(run_all.M5_E39.list_url)
         self.assertEqual((lo, hi), (1998, 2003))
-        self.assertEqual(years(run_all.M5_F90.list_url)[1], 2024)
+        self.assertEqual(years(run_all.M5_F90.list_url[0])[1], 2024)
 
 
 class RevealStateMixin:

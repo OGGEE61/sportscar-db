@@ -390,6 +390,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND v.variant = 'F90 M5'"
     },
     {
+        "id": "m8_f9x",
+        "name": "BMW M8 (F91 / F92 / F93)",
+        "make": "BMW",
+        "model": "M8",
+        "variant": "F9x M8",
+        "years": "2019–",
+        "engine": "4.4L V8 Biturbo S63 · 600-625 HP · M xDrive",
+        "where": "v.make = 'BMW' AND v.variant = 'F9x M8'"
+    },
+    {
         "id": "m340i_g20",
         "name": "BMW M340i (G20 / G21)",
         "make": "BMW",

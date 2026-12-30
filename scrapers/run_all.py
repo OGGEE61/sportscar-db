@@ -65,6 +65,7 @@ from bmw_m340i_g20        import CONFIG    as M340I
 from bmw_m440i_g22        import CONFIG    as M440I
 from bmw_m140i_f20        import CONFIG    as M140I
 from bmw_m240i            import CONFIG    as M240I
+from bmw_m8               import CONFIG    as M8
 
 from audi_r8_v8           import CONFIG    as R8_V8
 from audi_r8_v10          import CONFIG    as R8_V10
@@ -104,6 +105,7 @@ ALL_FLEET = [
     CAYMAN_987, CAYMAN_981, CAYMAN_718, MACAN_G1,
     S2000,
     M5_F10, M5_F90, M340I, M440I, M140I, M240I, E63_W211, E63_W212, S_W140, E_W124, W201, G_W463, RSQ3_8U, RSQ3_F3,
+    M8,
 ]
 
 # Dynamically distribute 3 runs per week for every scraper across the 7 days
@@ -132,6 +134,7 @@ SCRAPER_MAP = {
     "m4": [M4],
     "m5": [M5_E34, M5_E39, M5_F10, M5_F90],
     "m5_f90": [M5_F90],
+    "m8": [M8],
     "m340i": [M340I],
     "m440i": [M440I],
     "m140i": [M140I],
