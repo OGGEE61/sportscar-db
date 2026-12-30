@@ -94,6 +94,10 @@ from mercedes_190_w201    import CONFIG    as W201
 from mercedes_g_w463      import CONFIG    as G_W463
 from audi_rsq3_8u         import CONFIG    as RSQ3_8U
 from audi_rsq3_f3         import CONFIG    as RSQ3_F3
+from audi_sq7_4m          import CONFIG    as SQ7
+from bmw_x3_m40d_g01      import CONFIG    as X3_M40D
+from bmw_m550d            import CONFIG    as M550D
+from bmw_m340d_g20        import CONFIG    as M340D
 
 # Active target fleet
 ALL_FLEET = [
@@ -109,7 +113,7 @@ ALL_FLEET = [
     CAYMAN_987, CAYMAN_981, CAYMAN_718, MACAN_G1,
     S2000,
     M5_F10, M5_F90, M340I, M440I, M140I, M240I, E63_W211, E63_W212, S_W140, E_W124, W201, G_W463, RSQ3_8U, RSQ3_F3,
-    M5_E60, M8, M3_E9X, C63_W205, E63_W213,
+    M5_E60, M8, M3_E9X, C63_W205, E63_W213, SQ7, X3_M40D, M550D, M340D,
 ]
 
 # Dynamically distribute 3 runs per week for every scraper across the 7 days
@@ -186,6 +190,10 @@ SCRAPER_MAP = {
     # Both X3 G01 models (they search the same URLs and sort cars by VIN); cron runs it twice a day
     # on top of the rotation
     "x3": [X3_M40I, X3_M],
+    "m340d": [M340D],
+    "m550d": [M550D],
+    "x3_m40d": [X3_M40D],
+    "sq7": [SQ7],
     "all": ALL_FLEET,
     "fleet": ALL_FLEET,
 }

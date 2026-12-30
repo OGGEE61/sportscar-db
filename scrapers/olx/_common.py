@@ -48,6 +48,21 @@ def year_required(label: str):
     return validate
 
 
+def diesel_validator(label: str):
+    """Reject listings whose stated fuel is not diesel (a mild-hybrid diesel may say "hybrid").
+
+    For the diesel models: autoplac and OLX have no fuel filter, and otomoto mixes in promoted ads.
+    Listings without a stated fuel pass.
+    """
+    def validate(detail: dict) -> bool:
+        fuel = (detail.get("fuel_type") or "").lower()
+        if fuel and "diesel" not in fuel and "hybrid" not in fuel:
+            print(f"  [reject-{label}] {fuel} -- not a diesel {label}.")
+            return False
+        return True
+    return validate
+
+
 def olx_url(make: str, models: list[str], *, query=None, year_from=None, year_to=None,
             power_from=None, power_to=None, size_from=None, size_to=None) -> str:
     """OLX list URL (with a {page} placeholder) using OLX's own filters.

@@ -207,6 +207,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND (v.model = 'X3' OR v.model = 'X3 M40i') AND (v.variant LIKE '%M40i%' OR v.variant LIKE '%G01%') AND (v.model != 'X3 M' AND v.variant NOT LIKE '%F97%')"
     },
     {
+        "id": "x3_m40d_g01",
+        "name": "BMW X3 M40d (G01)",
+        "make": "BMW",
+        "model": "X3",
+        "variant": "M40d G01",
+        "years": "2018–2024",
+        "engine": "3.0L R6 Diesel B57 · 326-340 HP · xDrive",
+        "where": "v.make = 'BMW' AND v.variant = 'M40d G01'"
+    },
+    {
         "id": "bmw_z3_m",
         "name": "BMW Z3 M (Coupe / Roadster)",
         "make": "BMW",
@@ -420,6 +430,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND v.variant = 'F90 M5'"
     },
     {
+        "id": "m550d",
+        "name": "BMW M550d (F10 / F11 / G30 / G31)",
+        "make": "BMW",
+        "model": "Seria 5",
+        "variant": "M550d",
+        "years": "2012–",
+        "engine": "3.0L R6 Diesel N57S / B57S · 381-400 HP · xDrive",
+        "where": "v.make = 'BMW' AND v.variant = 'M550d'"
+    },
+    {
         "id": "m8_f9x",
         "name": "BMW M8 (F91 / F92 / F93)",
         "make": "BMW",
@@ -438,6 +458,16 @@ STANDARD_MODELS = [
         "years": "2019–",
         "engine": "3.0L R6 Turbo B58 · 374-387 HP · xDrive",
         "where": "v.make = 'BMW' AND v.variant = 'M340i G20'"
+    },
+    {
+        "id": "m340d_g20",
+        "name": "BMW M340d (G20 / G21)",
+        "make": "BMW",
+        "model": "Seria 3",
+        "variant": "M340d G20",
+        "years": "2020–",
+        "engine": "3.0L R6 Diesel B57 · 340 HP · xDrive",
+        "where": "v.make = 'BMW' AND v.variant = 'M340d G20'"
     },
     {
         "id": "m440i_g22",
@@ -584,6 +614,16 @@ STANDARD_MODELS = [
         "years": "2019–",
         "engine": "2.5L TFSI R5 · 400 HP · quattro",
         "where": "v.make = 'Audi' AND v.model = 'RS Q3' AND v.variant = 'RS Q3 F3'"
+    },
+    {
+        "id": "sq7_4m_tdi",
+        "name": "Audi SQ7 TDI (4M)",
+        "make": "Audi",
+        "model": "SQ7",
+        "variant": "SQ7 4M TDI",
+        "years": "2016–2020",
+        "engine": "4.0L V8 TDI · 435 HP · quattro",
+        "where": "v.make = 'Audi' AND v.variant = 'SQ7 4M TDI'"
     },
 ]
 
