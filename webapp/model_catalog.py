@@ -127,6 +127,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND v.model = 'M3' AND (v.variant LIKE '%E46%' OR (v.year >= 2000 AND v.year <= 2006))"
     },
     {
+        "id": "bmw_m3_e9x",
+        "name": "BMW M3 (E90 / E92 / E93)",
+        "make": "BMW",
+        "model": "M3",
+        "variant": "E9x M3",
+        "years": "2007–2013",
+        "engine": "4.0L V8 NA S65 · 420-450 HP · RWD",
+        "where": "v.make = 'BMW' AND v.variant = 'E9x M3'"
+    },
+    {
         "id": "bmw_m3_e36",
         "name": "BMW M3 (E36)",
         "make": "BMW",
@@ -165,6 +175,16 @@ STANDARD_MODELS = [
         "years": "1998–2003",
         "engine": "4.9L V8 NA S62 · 400 HP · RWD",
         "where": "v.make = 'BMW' AND v.model = 'M5' AND (v.variant LIKE '%E39%' OR (v.year >= 1998 AND v.year <= 2003))"
+    },
+    {
+        "id": "bmw_m5_e60",
+        "name": "BMW M5 (E60 / E61)",
+        "make": "BMW",
+        "model": "M5",
+        "variant": "E60 M5",
+        "years": "2005–2010",
+        "engine": "5.0L V10 NA S85 · 507 HP · RWD",
+        "where": "v.make = 'BMW' AND v.variant = 'E60 M5'"
     },
     {
         "id": "x3_m_f97",
@@ -225,6 +245,16 @@ STANDARD_MODELS = [
         "years": "2008–2015",
         "engine": "6.2L V8 M156 · 457-507 HP · RWD",
         "where": "v.make = 'Mercedes-Benz' AND (v.variant LIKE '%W204%' OR v.variant LIKE '%C63%' OR v.variant LIKE '%C 63%' OR (v.model = 'Klasa C' AND (v.power_hp >= 450 OR v.engine_cc > 6000)))"
+    },
+    {
+        "id": "c63_w205",
+        "name": "Mercedes C63 AMG (W205)",
+        "make": "Mercedes-Benz",
+        "model": "Klasa C",
+        "variant": "W205 C63 AMG",
+        "years": "2014–2021",
+        "engine": "4.0L V8 Biturbo M177 · 476-510 HP · RWD",
+        "where": "v.make = 'Mercedes-Benz' AND v.variant = 'W205 C63 AMG'"
     },
     {
         "id": "cl55_c215",
@@ -390,6 +420,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND v.variant = 'F90 M5'"
     },
     {
+        "id": "m8_f9x",
+        "name": "BMW M8 (F91 / F92 / F93)",
+        "make": "BMW",
+        "model": "M8",
+        "variant": "F9x M8",
+        "years": "2019–",
+        "engine": "4.4L V8 Biturbo S63 · 600-625 HP · M xDrive",
+        "where": "v.make = 'BMW' AND v.variant = 'F9x M8'"
+    },
+    {
         "id": "m340i_g20",
         "name": "BMW M340i (G20 / G21)",
         "make": "BMW",
@@ -448,6 +488,16 @@ STANDARD_MODELS = [
         "years": "2009–2016",
         "engine": "6.2L V8 M156 / 5.5L V8 Biturbo M157 · 525-585 HP · RWD/4MATIC",
         "where": "v.make = 'Mercedes-Benz' AND v.variant = 'W212 E63 AMG'"
+    },
+    {
+        "id": "e63_w213",
+        "name": "Mercedes E63 AMG (W213)",
+        "make": "Mercedes-Benz",
+        "model": "Klasa E",
+        "variant": "W213 E63 AMG",
+        "years": "2016–2023",
+        "engine": "4.0L V8 Biturbo M177 · 571-612 HP · 4MATIC+",
+        "where": "v.make = 'Mercedes-Benz' AND v.variant = 'W213 E63 AMG'"
     },
     {
         "id": "s_w140",

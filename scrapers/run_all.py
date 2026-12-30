@@ -65,6 +65,9 @@ from bmw_m340i_g20        import CONFIG    as M340I
 from bmw_m440i_g22        import CONFIG    as M440I
 from bmw_m140i_f20        import CONFIG    as M140I
 from bmw_m240i            import CONFIG    as M240I
+from bmw_m5_e60           import CONFIG    as M5_E60
+from bmw_m8               import CONFIG    as M8
+from bmw_m3_e9x           import CONFIG    as M3_E9X
 
 from audi_r8_v8           import CONFIG    as R8_V8
 from audi_r8_v10          import CONFIG    as R8_V10
@@ -83,6 +86,8 @@ from honda_s2000          import CONFIG    as S2000
 
 from mercedes_e63_w211    import CONFIG    as E63_W211
 from mercedes_e63_w212    import CONFIG    as E63_W212
+from mercedes_e63_w213    import CONFIG    as E63_W213
+from mercedes_c63_w205    import CONFIG    as C63_W205
 from mercedes_s_w140      import CONFIG    as S_W140
 from mercedes_e_w124      import CONFIG    as E_W124
 from mercedes_190_w201    import CONFIG    as W201
@@ -104,6 +109,7 @@ ALL_FLEET = [
     CAYMAN_987, CAYMAN_981, CAYMAN_718, MACAN_G1,
     S2000,
     M5_F10, M5_F90, M340I, M440I, M140I, M240I, E63_W211, E63_W212, S_W140, E_W124, W201, G_W463, RSQ3_8U, RSQ3_F3,
+    M5_E60, M8, M3_E9X, C63_W205, E63_W213,
 ]
 
 # Dynamically distribute 3 runs per week for every scraper across the 7 days
@@ -117,7 +123,8 @@ for i, scraper in enumerate(_all_runs):
 
 SCRAPER_MAP = {
     "alpina": [ALPINA],
-    "c63": [C63],
+    "c63": [C63, C63_W205],
+    "c63_w205": [C63_W205],
     "e55": [E55],
     "cls55": [CLS55],
     "clk63": [CLK63],
@@ -126,12 +133,15 @@ SCRAPER_MAP = {
     "m2_f87": [M2_F87],
     "m2_g87": [M2_G87],
     "m2": [M2_F87, M2_G87],
-    "m3": [M3, M3_E46, M3_E36],
+    "m3": [M3, M3_E9X, M3_E46, M3_E36],
+    "m3_e9x": [M3_E9X],
     "m3_e46": [M3_E46],
     "m3_e36": [M3_E36],
     "m4": [M4],
-    "m5": [M5_E34, M5_E39, M5_F10, M5_F90],
+    "m5": [M5_E34, M5_E39, M5_E60, M5_F10, M5_F90],
     "m5_f90": [M5_F90],
+    "m5_e60": [M5_E60],
+    "m8": [M8],
     "m340i": [M340I],
     "m440i": [M440I],
     "m140i": [M140I],
@@ -159,7 +169,8 @@ SCRAPER_MAP = {
     "cayman": [CAYMAN_987, CAYMAN_981, CAYMAN_718, CAYMAN_GT4],
     "macan": [MACAN_G1],
     "s2000": [S2000],
-    "e63": [E63_W211, E63_W212],
+    "e63": [E63_W211, E63_W212, E63_W213],
+    "e63_w213": [E63_W213],
     "e63_w211": [E63_W211],
     "e63_w212": [E63_W212],
     "w140": [S_W140],

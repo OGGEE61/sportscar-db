@@ -1037,6 +1037,103 @@ class TestAlpinaValidator(unittest.TestCase):
         self.check(True, validators=(olx.validator, autoplac.validator), vin="WAPB350009HE12845", title="Alpina B5 felgi Alpina Classic")
 
 
+class TestM5F90AndM8(unittest.TestCase):
+    """M5 F90 and M8 share their searches on every market; the VIN says which a car is."""
+    MARKETS = ("otomoto", "olx", "autoplac")
+
+    def configs(self, market):
+        import importlib
+        return (importlib.import_module(f"{market}.bmw_m5_f90").CONFIG,
+                importlib.import_module(f"{market}.bmw_m8").CONFIG)
+
+    def test_the_siblings_search_the_same_urls(self):
+        for market in self.MARKETS:
+            f90, m8 = self.configs(market)
+            self.assertEqual(f90.list_url, m8.list_url, market)
+            self.assertEqual(len(f90.list_url), 2, market)
+
+    def test_the_vin_picks_the_model(self):
+        for market in self.MARKETS:
+            for config in self.configs(market):
+                for vin in ("WBSJF0C55JB283380", "WBS81CH060CL28441", "WBS73CH06NCK25713"):
+                    self.assertEqual(config.reassign({"vin": vin}).variant, "F90 M5", (market, vin))
+                for vin in ("WBSGV0C06MCF28124", "WBSAE0C08LBM00001", "WBSDZ0C08LBM00001"):
+                    self.assertEqual(config.reassign({"vin": vin}).variant, "F9x M8", (market, vin))
+                # A G90 hybrid, an Alpina B8 and an M550i are neither, and no VIN settles nothing
+                for vin in ("WBS81FK080CT70734", "WBAGX0C17PCK98406", "WBAJB9C50JB000000", None):
+                    self.assertIsNone(config.reassign({"vin": vin}), (market, vin))
+
+    def test_the_g90_is_rejected_even_with_its_power_entered_as_600_hp(self):
+        for market in self.MARKETS:
+            for config in self.configs(market):
+                self.assertFalse(config.validator({"vin": "WBS81FK080CT70734", "year": 2024, "power_hp": 600,
+                                                   "title": "BMW M5"}), market)
+
+    def test_without_a_vin_the_year_or_the_title_decides(self):
+        for market in self.MARKETS:
+            f90, m8 = self.configs(market)
+            self.assertTrue(f90.validator({"year": 2019, "title": "BMW M5"}))
+            self.assertFalse(f90.validator({"year": 2017, "title": "BMW M5"}))
+            self.assertTrue(f90.validator({"year": 2017, "before_reveal": True}))
+            self.assertTrue(m8.validator({"year": 2021, "title": "BMW M8 Gran Coupe"}))
+            self.assertFalse(m8.validator({"year": 2021, "title": "BMW M5 Competition"}))
+            self.assertTrue(m8.validator({"year": 2021, "before_reveal": True}))
+            self.assertIn("Alpina", m8.title_must_not_contain)
+
+
+class TestMoreModels(unittest.TestCase):
+    """Generations added next to ones we have: the searches and checks that keep the neighbours out."""
+
+    def check(self, module, expected, **detail):
+        import importlib
+        for market in ("otomoto", "olx", "autoplac"):
+            config = importlib.import_module(f"{market}.{module}").CONFIG
+            self.assertEqual(bool(config.validator(detail)), expected, (market, detail))
+
+    def test_m5_e60(self):
+        self.check("bmw_m5_e60", True, vin="WBSNB91090CX00001", year=2007, power_hp=507)
+        self.check("bmw_m5_e60", True, vin=None, year=2008, power_hp=507)
+        for vin in ("WBANB71010CX00001", "WBSDE91010CX00001", "WBSFV9C51DC772883", "WBSJF0C55JB283380"):
+            self.check("bmw_m5_e60", False, vin=vin, year=2008, power_hp=507)
+        from olx.bmw_m5_e60 import CONFIG as OLX
+        self.assertFalse(OLX.validator({"year": 2006, "power_hp": 367, "title": "BMW M5 550i"}))
+        from base_scraper import _url_range, _url_year_range
+        from otomoto.bmw_m5_e60 import CONFIG
+        self.assertEqual((_url_year_range(CONFIG.list_url), _url_range(CONFIG.list_url, "power")), ((2004, 2010), (480, None)))
+
+    def test_m3_e9x_and_the_last_f80_year(self):
+        self.check("bmw_m3_e9x", True, vin="WBSKG91090E000001", year=2010, engine_cc=3999, power_hp=420)
+        self.check("bmw_m3_e9x", True, vin=None, year=2012, engine_cc=39990, power_hp=420)   # a typo passes
+        self.check("bmw_m3_e9x", False, vin=None, year=2014, engine_cc=2979, power_hp=431)
+        for vin in ("WBS8M91050G000001", "WBSBL91060J000001", "WBAPM71050E000001"):
+            self.check("bmw_m3_e9x", False, vin=vin, year=2013, engine_cc=3999, power_hp=420)
+        from otomoto.bmw_m3_f80 import CONFIG as F80
+        self.assertFalse(F80.validator({"year": 2014, "engine_cc": 3999, "power_hp": 420}))
+        self.assertTrue(F80.validator({"year": 2016, "engine_cc": 29793, "power_hp": 431}))
+        from base_scraper import _url_range, _url_year_range
+        from otomoto.bmw_m3_e9x import CONFIG
+        self.assertEqual((_url_year_range(CONFIG.list_url), _url_range(CONFIG.list_url, "power")), ((2007, 2014), (400, 470)))
+
+    def test_c63_w205(self):
+        for vin in ("WDD2050871F000001", "W1K2050871F000001", "WDD2053871F000001"):
+            self.check("mercedes_c63_w205", True, vin=vin, year=2018, engine_cc=3982, power_hp=510)
+        self.check("mercedes_c63_w205", False, vin="WDD2040771A000001", year=2015, engine_cc=6208, power_hp=457)
+        from olx.mercedes_c63_w205 import CONFIG as OLX
+        self.assertFalse(OLX.validator({"year": 2018, "engine_cc": 2996, "power_hp": 390}))   # C43
+        from base_scraper import _url_range, _url_year_range
+        from otomoto.mercedes_c63_w205 import CONFIG
+        self.assertEqual((_url_year_range(CONFIG.list_url), _url_range(CONFIG.list_url, "cc")), ((2014, 2021), (3900, 4100)))
+
+    def test_e63_w213(self):
+        for vin in ("WDD2130891A000001", "W1K2132891A000001"):
+            self.check("mercedes_e63_w213", True, vin=vin, year=2020, engine_cc=3982, power_hp=612)
+        self.check("mercedes_e63_w213", False, vin="WDD2120921A000001", year=2016, engine_cc=5461, power_hp=585)
+        from base_scraper import _url_range
+        from otomoto.mercedes_e63_w213 import CONFIG
+        self.assertEqual((_url_range(CONFIG.list_url, "cc"), _url_range(CONFIG.list_url, "power")), ((3900, 4100), (550, None)))
+
+
+
 class TestPlateReject(CepikCarMixin, ScrapingTestCase):
     """Rejecting a plate (missing or wrong) removes it from the car, with undo."""
 
@@ -1660,12 +1757,18 @@ class TestNewModelRules(unittest.TestCase):
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model
-        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i"):
+        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x", "c63_w205", "e63_w213"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
         for model_id, variant in (("m440i_g22", "M440i G22"), ("m140i_f20", "M140i F20"), ("w201_cosworth", "W201 Cosworth"),
-                                 ("bmw_m3_e36", "E36 M3"), ("bmw_m5_e34", "E34 M5"), ("m240i", "M240i")):
+                                 ("bmw_m3_e36", "E36 M3"), ("bmw_m5_e34", "E34 M5"), ("m240i", "M240i"),
+                                 ("m8_f9x", "F9x M8"),
+                                 ("bmw_m5_e60", "E60 M5"),
+                                 ("bmw_m3_e9x", "E9x M3"),
+                                 ("c63_w205", "W205 C63 AMG"),
+                                 ("e63_w213", "W213 E63 AMG"),
+                                 ):
             self.assertEqual(get_model(model_id)["variant"], variant)
             self.assertIn(model_id, {c.model_id for c in run_all.ALL_FLEET})
 
@@ -1743,7 +1846,8 @@ class TestUrlYearRange(unittest.TestCase):
         import run_all
         lo, hi = years(run_all.M5_E39.list_url)
         self.assertEqual((lo, hi), (1998, 2003))
-        self.assertEqual(years(run_all.M5_F90.list_url)[1], 2024)
+        self.assertEqual(years(run_all.M5_F90.list_url[0])[1], 2024)
+        self.assertEqual(years(run_all.M5_E60.list_url), (2004, 2010))
 
 
 class RevealStateMixin:

@@ -62,12 +62,17 @@ from olx.bmw_z3_m_coupe import CONFIG as Z3_M_OLX
 from olx.porsche_macan_gen1 import CONFIG as MACAN_OLX
 from olx.bmw_m5_f10 import CONFIG as M5_F10_OLX
 from olx.bmw_m5_f90 import CONFIG as M5_F90_OLX
+from olx.bmw_m5_e60 import CONFIG as M5_E60_OLX
+from olx.bmw_m8 import CONFIG as M8_OLX
+from olx.bmw_m3_e9x import CONFIG as M3_E9X_OLX
 from olx.bmw_m340i_g20 import CONFIG as M340I_OLX
 from olx.bmw_m440i_g22 import CONFIG as M440I_OLX
 from olx.bmw_m140i_f20 import CONFIG as M140I_OLX
 from olx.bmw_m240i import CONFIG as M240I_OLX
 from olx.mercedes_e63_w211 import CONFIG as E63_W211_OLX
 from olx.mercedes_e63_w212 import CONFIG as E63_W212_OLX
+from olx.mercedes_e63_w213 import CONFIG as E63_W213_OLX
+from olx.mercedes_c63_w205 import CONFIG as C63_W205_OLX
 from olx.mercedes_s_w140 import CONFIG as S_W140_OLX
 from olx.mercedes_e_w124 import CONFIG as E_W124_OLX
 from olx.mercedes_190_w201 import CONFIG as W201_OLX
@@ -115,12 +120,17 @@ ALL_OLX_FLEET = [
     MACAN_OLX,
     M5_F10_OLX,
     M5_F90_OLX,
+    M5_E60_OLX,
+    M8_OLX,
+    M3_E9X_OLX,
     M340I_OLX,
     M440I_OLX,
     M140I_OLX,
     M240I_OLX,
     E63_W211_OLX,
     E63_W212_OLX,
+    E63_W213_OLX,
+    C63_W205_OLX,
     S_W140_OLX,
     E_W124_OLX,
     W201_OLX,
@@ -137,7 +147,8 @@ SCRAPER_MAP = {
     "m40i":     [X3_M40I_OLX],
     "rs3":      [RS3_8V_OLX],
     "rs3_8v":   [RS3_8V_OLX],
-    "m3":       [M3_F80_OLX, M3_E46_OLX, M3_E36_OLX],
+    "m3":       [M3_F80_OLX, M3_E9X_OLX, M3_E46_OLX, M3_E36_OLX],
+    "m3_e9x":   [M3_E9X_OLX],
     "m3_f80":   [M3_F80_OLX],
     "m3_e46":   [M3_E46_OLX],
     "m3_e36":   [M3_E36_OLX],
@@ -145,7 +156,8 @@ SCRAPER_MAP = {
     "m2":       [M2_F87_OLX, M2_G87_OLX],
     "m2_f87":   [M2_F87_OLX],
     "m2_g87":   [M2_G87_OLX],
-    "c63":      [C63_W204_OLX],
+    "c63":      [C63_W204_OLX, C63_W205_OLX],
+    "c63_w205": [C63_W205_OLX],
     "cayman_987": [CAYMAN_987_OLX],
     "987": [CAYMAN_987_OLX],
     "cayman_981": [CAYMAN_981_OLX],
@@ -176,8 +188,10 @@ SCRAPER_MAP = {
     "135i": [I135_E82_OLX],
     "m5_e39": [M5_E39_OLX],
     "m5_e34": [M5_E34_OLX],
-    "m5": [M5_E34_OLX, M5_E39_OLX, M5_F10_OLX, M5_F90_OLX],
+    "m5": [M5_E34_OLX, M5_E39_OLX, M5_E60_OLX, M5_F10_OLX, M5_F90_OLX],
     "m5_f90": [M5_F90_OLX],
+    "m5_e60": [M5_E60_OLX],
+    "m8": [M8_OLX],
     "m340i": [M340I_OLX],
     "m440i": [M440I_OLX],
     "m140i": [M140I_OLX],
@@ -186,7 +200,8 @@ SCRAPER_MAP = {
     "z3_m": [Z3_M_OLX],
     "r8": [R8_V8_OLX, R8_V10_OLX],
     "macan": [MACAN_OLX],
-    "e63": [E63_W211_OLX, E63_W212_OLX],
+    "e63": [E63_W211_OLX, E63_W212_OLX, E63_W213_OLX],
+    "e63_w213": [E63_W213_OLX],
     "e63_w211": [E63_W211_OLX],
     "e63_w212": [E63_W212_OLX],
     "w140": [S_W140_OLX],
