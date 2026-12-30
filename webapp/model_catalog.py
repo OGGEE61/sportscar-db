@@ -167,6 +167,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND v.model = 'M5' AND (v.variant LIKE '%E39%' OR (v.year >= 1998 AND v.year <= 2003))"
     },
     {
+        "id": "bmw_m5_e60",
+        "name": "BMW M5 (E60 / E61)",
+        "make": "BMW",
+        "model": "M5",
+        "variant": "E60 M5",
+        "years": "2005–2010",
+        "engine": "5.0L V10 NA S85 · 507 HP · RWD",
+        "where": "v.make = 'BMW' AND v.variant = 'E60 M5'"
+    },
+    {
         "id": "x3_m_f97",
         "name": "BMW X3 M (F97)",
         "make": "BMW",

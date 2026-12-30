@@ -1081,6 +1081,27 @@ class TestM5F90AndM8(unittest.TestCase):
             self.assertIn("Alpina", m8.title_must_not_contain)
 
 
+class TestMoreModels(unittest.TestCase):
+    """Generations added next to ones we have: the searches and checks that keep the neighbours out."""
+
+    def check(self, module, expected, **detail):
+        import importlib
+        for market in ("otomoto", "olx", "autoplac"):
+            config = importlib.import_module(f"{market}.{module}").CONFIG
+            self.assertEqual(bool(config.validator(detail)), expected, (market, detail))
+
+    def test_m5_e60(self):
+        self.check("bmw_m5_e60", True, vin="WBSNB91090CX00001", year=2007, power_hp=507)
+        self.check("bmw_m5_e60", True, vin=None, year=2008, power_hp=507)
+        for vin in ("WBANB71010CX00001", "WBSDE91010CX00001", "WBSFV9C51DC772883", "WBSJF0C55JB283380"):
+            self.check("bmw_m5_e60", False, vin=vin, year=2008, power_hp=507)
+        from olx.bmw_m5_e60 import CONFIG as OLX
+        self.assertFalse(OLX.validator({"year": 2006, "power_hp": 367, "title": "BMW M5 550i"}))
+        from base_scraper import _url_range, _url_year_range
+        from otomoto.bmw_m5_e60 import CONFIG
+        self.assertEqual((_url_year_range(CONFIG.list_url), _url_range(CONFIG.list_url, "power")), ((2004, 2010), (480, None)))
+
+
 class TestPlateReject(CepikCarMixin, ScrapingTestCase):
     """Rejecting a plate (missing or wrong) removes it from the car, with undo."""
 
@@ -1704,13 +1725,14 @@ class TestNewModelRules(unittest.TestCase):
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model
-        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m8"):
+        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
         for model_id, variant in (("m440i_g22", "M440i G22"), ("m140i_f20", "M140i F20"), ("w201_cosworth", "W201 Cosworth"),
                                  ("bmw_m3_e36", "E36 M3"), ("bmw_m5_e34", "E34 M5"), ("m240i", "M240i"),
                                  ("m8_f9x", "F9x M8"),
+                                 ("bmw_m5_e60", "E60 M5"),
                                  ):
             self.assertEqual(get_model(model_id)["variant"], variant)
             self.assertIn(model_id, {c.model_id for c in run_all.ALL_FLEET})
@@ -1790,6 +1812,7 @@ class TestUrlYearRange(unittest.TestCase):
         lo, hi = years(run_all.M5_E39.list_url)
         self.assertEqual((lo, hi), (1998, 2003))
         self.assertEqual(years(run_all.M5_F90.list_url[0])[1], 2024)
+        self.assertEqual(years(run_all.M5_E60.list_url), (2004, 2010))
 
 
 class RevealStateMixin:
