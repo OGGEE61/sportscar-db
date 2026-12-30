@@ -440,6 +440,16 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND v.variant = 'M340i G20'"
     },
     {
+        "id": "m340d_g20",
+        "name": "BMW M340d (G20 / G21)",
+        "make": "BMW",
+        "model": "Seria 3",
+        "variant": "M340d G20",
+        "years": "2020–",
+        "engine": "3.0L R6 Diesel B57 · 340 HP · xDrive",
+        "where": "v.make = 'BMW' AND v.variant = 'M340d G20'"
+    },
+    {
         "id": "m440i_g22",
         "name": "BMW M440i (G22 / G23 / G26)",
         "make": "BMW",

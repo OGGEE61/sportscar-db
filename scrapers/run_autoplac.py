@@ -73,6 +73,7 @@ from autoplac.audi_r8_v8 import CONFIG as R8_V8_AUTOPLAC
 from autoplac.audi_r8_v10 import CONFIG as R8_V10_AUTOPLAC
 from autoplac.audi_rsq3_8u import CONFIG as RSQ3_8U_AUTOPLAC
 from autoplac.audi_rsq3_f3 import CONFIG as RSQ3_F3_AUTOPLAC
+from autoplac.bmw_m340d_g20 import CONFIG as M340D_AUTOPLAC
 
 from autoplac.porsche_cayman_987 import CONFIG as CAYMAN_987_AUTOPLAC
 from autoplac.porsche_cayman_981 import CONFIG as CAYMAN_981_AUTOPLAC
@@ -107,6 +108,7 @@ BMW_FLEET = [
     M240I_AUTOPLAC,
     Z3_M_AUTOPLAC,
     ALPINA_AUTOPLAC,
+    M340D_AUTOPLAC,
 ]
 
 MERCEDES_FLEET = [
@@ -231,6 +233,7 @@ SCRAPER_MAP = {
     "porsche":  PORSCHE_FLEET,
     "gr_yaris": [GR_YARIS_AUTOPLAC],
     "s2000":    [S2000_AUTOPLAC],
+    "m340d": [M340D_AUTOPLAC],
     "all":      ALL_AUTOPLAC_FLEET,
 }
 

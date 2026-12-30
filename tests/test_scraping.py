@@ -1134,6 +1134,26 @@ class TestMoreModels(unittest.TestCase):
 
 
 
+class TestDieselModels(unittest.TestCase):
+    """The strong diesels next to the petrols we collect: fuel, power and VIN keep the rest out."""
+
+    def check(self, module, expected, **detail):
+        import importlib
+        for market in ("otomoto", "olx", "autoplac"):
+            config = importlib.import_module(f"{market}.{module}").CONFIG
+            self.assertEqual(bool(config.validator(detail)), expected, (market, detail))
+
+    def test_m340d(self):
+        self.check("bmw_m340d_g20", True, vin="WBA8E1C04L0000001", year=2021, fuel_type="diesel", power_hp=340)
+        self.check("bmw_m340d_g20", True, vin=None, year=2022, fuel_type="hybrid", power_hp=340)
+        self.check("bmw_m340d_g20", False, vin=None, year=2021, fuel_type="petrol", power_hp=374)
+        self.check("bmw_m340d_g20", False, vin="WBS8M91050G000001", year=2021, fuel_type="diesel")
+        from base_scraper import _url_range
+        from otomoto.bmw_m340d_g20 import CONFIG
+        self.assertEqual(_url_range(CONFIG.list_url, "power"), (330, 360))
+        self.assertIn("fuel_type%5D=diesel", CONFIG.list_url)
+
+
 class TestPlateReject(CepikCarMixin, ScrapingTestCase):
     """Rejecting a plate (missing or wrong) removes it from the car, with undo."""
 
@@ -1757,7 +1777,7 @@ class TestNewModelRules(unittest.TestCase):
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import get_model
-        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x", "c63_w205", "e63_w213"):
+        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x", "c63_w205", "e63_w213", "m340d"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
@@ -1768,6 +1788,7 @@ class TestNewModelRules(unittest.TestCase):
                                  ("bmw_m3_e9x", "E9x M3"),
                                  ("c63_w205", "W205 C63 AMG"),
                                  ("e63_w213", "W213 E63 AMG"),
+                                 ("m340d_g20", "M340d G20"),
                                  ):
             self.assertEqual(get_model(model_id)["variant"], variant)
             self.assertIn(model_id, {c.model_id for c in run_all.ALL_FLEET})
