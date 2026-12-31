@@ -272,12 +272,14 @@ def _colors(active):
 
 
 def _sparkline(points, w=150, h=38):
-    """SVG path of the weekly medians, and whether the price went up."""
+    """SVG path of the weekly medians, whether the price went up, and the first and last median (shown
+    on hover)."""
     lo, hi = min(points), max(points)
     span = (hi - lo) or 1
     xy = [(i * w / (len(points) - 1), h - 4 - (p - lo) / span * (h - 8)) for i, p in enumerate(points)]
     return {"path": " ".join(f"{'M' if i == 0 else 'L'}{x:.1f},{y:.1f}" for i, (x, y) in enumerate(xy)),
-            "end": [round(xy[-1][0], 1), round(xy[-1][1], 1)], "up": points[-1] >= points[0], "w": w, "h": h}
+            "end": [round(xy[-1][0], 1), round(xy[-1][1], 1)], "up": points[-1] >= points[0], "w": w, "h": h,
+            "first": round(points[0]), "last": round(points[-1])}
 
 
 def _garage(active, listings, vehicles, now):

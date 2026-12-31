@@ -100,6 +100,16 @@ class TestShowcase(unittest.TestCase):
         self.assertEqual((tile["id"], tile["count"], tile["median"]), ("m4_g82", 5, 250000))
         self.assertEqual(tile["overseas"], 0.2)
 
+    def test_trend_shows_its_change_on_hover(self):
+        trend = showcase._sparkline([240000, 250500, 252000])
+        self.assertEqual((trend["first"], trend["last"], trend["up"]), (240000, 252000, True))
+        with app.test_request_context():
+            row = app.jinja_env.get_template("_garage.html").module.garage_row(
+                {"id": "m4_g82", "name": "BMW M4 G82", "years": "2021–", "count": 5, "median": 250000,
+                 "min": 200000, "max": 300000, "trend": trend, "photo": None, "days": None,
+                 "overseas": 0, "damaged": 0, "rare": 0})
+        self.assertIn('title="240 000 zł → 252 000 zł (+5%)"', str(row).replace("\xa0", " "))
+
     def test_interesting_colours_are_sure_and_painted(self):
         s = self.build()
         self.assertEqual([a["car_id"] for a in s["colors"]], [5])

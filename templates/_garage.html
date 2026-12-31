@@ -6,7 +6,7 @@
           <th>Model</th>
           <th class="text-end">Aktywne</th>
           <th class="text-end">Mediana</th>
-          <th>Trend 12 tyg.</th>
+          <th title="Mediana cen ogłoszeń tydzień po tygodniu; skala osobna dla każdego modelu">Trend 12 tyg.</th>
           <th class="text-end d-none d-md-table-cell">Zakres</th>
           <th class="text-end" title="Mediana dni do zniknięcia ogłoszenia, ostatnie 180 dni">Dni na rynku</th>
           <th class="text-end d-none d-lg-table-cell" title="Auta z USA/Kanady wśród aktywnych">USA/Kanada</th>
@@ -24,7 +24,7 @@
           </td>
           <td class="text-end fw-semibold">{{ g.count }}</td>
           <td class="text-end fw-semibold text-nowrap">{{ zl(g.median) }}</td>
-          <td>
+          <td{% if g.trend and g.trend.first %} title="{{ g.trend.first|num }} zł → {{ g.trend.last|num }} zł ({{ '%+d'|format(((g.trend.last / g.trend.first - 1) * 100)|round|int) }}%)"{% endif %}>
             {% if g.trend %}
             <svg class="sc-spark" viewBox="0 0 {{ g.trend.w }} {{ g.trend.h }}" width="110" height="28" preserveAspectRatio="none" aria-hidden="true">
               <path d="{{ g.trend.path }}"/>
