@@ -1,5 +1,6 @@
 """The dashboard showcase: the car of the day skips damaged, North American and lemon cars, a car
-that came back to the market after a break is a story, and the page section renders."""
+that came back to the market after a break is a story, Ciekawe kolory shows only sure, painted unusual
+colours, and the page section renders."""
 import os
 import sys
 import unittest
@@ -47,6 +48,13 @@ class TestShowcase(unittest.TestCase):
                          (vin, f"ad{car_id}", price, km))
         conn.execute("INSERT INTO damaged_listings (source, source_listing_id, reason) VALUES ('otomoto', 'ad2', 'portal')")
         conn.execute("INSERT INTO tags (vin, tag) VALUES ('WBSLEMON000000004', ?)", (LEMON_TAG,))
+        # Paint read from the photos: only car 5 is an unusual colour, painted, and a sure answer
+        for vin, color, wrap, conf, name in (("WBSPLAIN000000005", "zielony", 0, 0.9, "Isle of Man Green"),
+                                             ("WBSUSA00000000003", "fioletowy", 1, 0.9, None),
+                                             ("WBSLEMON000000004", "biały", 0, 1.0, None),
+                                             ("WBSDAMAGED0000002", "pomarańczowy", 0, 0.5, None)):
+            conn.execute("UPDATE vehicles SET paint_color = ?, paint_wrap = ?, paint_confidence = ?, paint_name = ?, "
+                         "paint_finish = 'metalik' WHERE vin = ?", (color, wrap, conf, name, vin))
         # Car 5 was on sale in the autumn, gone for a month, and is back with a lower price
         for at, price, removed in (("2026-09-25", 360000, None), ("2026-10-20", 355000, "2026-10-21")):
             conn.execute("INSERT INTO listing_observations (vin, source, source_listing_id, price_pln, mileage_km, "
@@ -92,6 +100,12 @@ class TestShowcase(unittest.TestCase):
         self.assertEqual((tile["id"], tile["count"], tile["median"]), ("m4_g82", 5, 250000))
         self.assertEqual(tile["overseas"], 0.2)
 
+    def test_interesting_colours_are_sure_and_painted(self):
+        s = self.build()
+        self.assertEqual([a["car_id"] for a in s["colors"]], [5])
+        self.assertEqual(s["colors"][0]["paint"]["name"], "Isle of Man Green")
+        self.assertEqual([(l["color"], l["count"]) for l in s["color_legend"]], [("zielony", 1)])
+
     def test_section_renders(self):
         app.config["TESTING"] = True
         with mock.patch.dict(os.environ):
@@ -101,6 +115,7 @@ class TestShowcase(unittest.TestCase):
         page = resp.get_data(as_text=True)
         self.assertIn("Auto dnia", page)
         self.assertIn("/vehicle/WBSCLEAN000000001", page)
+        self.assertIn("Isle of Man Green", page)
 
 
 if __name__ == "__main__":

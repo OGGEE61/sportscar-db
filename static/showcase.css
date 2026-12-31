@@ -42,3 +42,8 @@
 
 .sc-skeleton { height: 360px; border-radius: 12px; background: linear-gradient(90deg, #f1f5f9, #e2e8f0, #f1f5f9); background-size: 200% 100%; animation: sc-shimmer 1.4s infinite; margin-bottom: 1.5rem }
 @keyframes sc-shimmer { to { background-position: -200% 0 } }
+
+/* Ciekawe kolory: a colour badge with its swatch */
+.badge.sc-color { background: #fff; color: var(--bs-body-color, #212529); border: 1px solid #e5e7eb; font-weight: 500 }
+.sc-swatch { display: inline-block; width: .8em; height: .8em; border-radius: 50%; margin-right: .35em;
+             vertical-align: -.05em; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15) }
