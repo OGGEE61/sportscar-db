@@ -878,6 +878,41 @@ def alpina_model_id(vin, title, year):
     return None
 
 
+
+# ── G-Class: the ad's words when the VIN does not say ────────────────────────
+# The rules tell the W460, W461 and W463 apart by the VIN's chassis code, else by the year (before
+# 1990 a W460). When the VIN does not say, the ad's title, then its description, decide before the
+# year: a generation named outright, a work model (Greenliner, Professional: W461), or a name used
+# only on the W463 (G 500, G 63, ...). Not "Wolf": the army name covers both the W460 and the W461. A description counts only when it points to one
+# generation (some list all three).
+G_CLASS_IDS = ("g_w460", "g_w461", "g_w463")
+G_HINTS = [
+    (re.compile(r"\bw ?461\b|greenliner|professional"), "g_w461"),
+    (re.compile(r"\bw ?460\b"), "g_w460"),
+    (re.compile(r"\bw ?463\b|\bg ?(?:320|350|400|500|550|36|63|65)\b"), "g_w463"),
+]
+
+
+def _g_hints(text):
+    text = (text or "").lower()
+    return {model_id for pattern, model_id in G_HINTS if pattern.search(text)}
+
+
+def g_class_model_id(vin, title, description):
+    """The G-Class generation the ad names, or None: when the VIN gives its chassis, or the ad points
+    to none or to several."""
+    vin = (vin or "").upper()
+    if vin[3:6] in ("460", "461", "463") or vin.startswith("WDC"):
+        return None
+    for text in (title, description):
+        found = _g_hints(text)
+        if len(found) == 1:
+            return found.pop()
+        if found:
+            return None
+    return None
+
+
 def _first_year(m):
     return int(m["years"][:4]) if m["years"][:4].isdigit() else 9999
 
@@ -991,12 +1026,15 @@ def resolve_model_ids(conn, vin=None):
     return out
 
 
-def assign_model_id(conn, vin, preferred=None, title=None):
+def assign_model_id(conn, vin, preferred=None, title=None, description=None):
     """Store vehicles.model_id for vin: the scraper-declared id if it is in the
     catalog, otherwise the one the catalog rules resolve (an Alpina by its ad's
-    title, alpina_model_id). Never overwrites a value that is already set.
+    title, alpina_model_id; a G-Class by the ad's words when its VIN does not
+    say, g_class_model_id). Never overwrites a value that is already set.
     Returns the id or None."""
     model_id = preferred if get_model(preferred) else resolve_model_ids(conn, vin).get(vin)
+    if model_id in G_CLASS_IDS:
+        model_id = g_class_model_id(vin, title, description) or model_id
     if not model_id:
         car = conn.execute(f"SELECT v.year FROM vehicles v WHERE v.vin = ? AND {ALPINA_BASE}", (vin,)).fetchone()
         if car:
@@ -1041,3 +1079,34 @@ def model_menu():
         menu.setdefault(gens[0]["make"], []).append(
             {"id": fid, "name": gens[0]["family"], "years": _years(gens), "gens": len(gens)})
     return [{"make": make, "families": fams} for make, fams in menu.items()]
+
+
+def g_class_changes(conn):
+    """The stored G-Classes whose ad names another generation than the one they have: [(vin, car_id,
+    year, old, new, why)]. Migration 46 applies them (reassign_g_class)."""
+    marks = ", ".join("?" * len(G_CLASS_IDS))
+    cars = conn.execute(f"SELECT vin, car_id, year, model_id FROM vehicles WHERE model_id IN ({marks})",
+                        G_CLASS_IDS).fetchall()
+    ads = {}
+    vins = [r["vin"] for r in cars]
+    for i in range(0, len(vins), 90):        # D1 takes about 100 parameters a query
+        chunk = vins[i:i + 90]
+        for r in conn.execute(f"SELECT vin, raw_title, raw_description FROM pending_listings WHERE vin IN "
+                              f"({', '.join('?' * len(chunk))}) ORDER BY scraped_at", chunk).fetchall():
+            ads[r["vin"]] = (r["raw_title"], r["raw_description"])     # the newest ad wins
+    changes = []
+    for r in cars:
+        title, description = ads.get(r["vin"], (None, None))
+        new = g_class_model_id(r["vin"], title, description)
+        if new and new != r["model_id"]:
+            why = "tytuł" if len(_g_hints(title)) == 1 else "opis"
+            changes.append((r["vin"], r["car_id"], r["year"], r["model_id"], new, why))
+    return changes
+
+
+def reassign_g_class(conn):
+    """Give stored G-Classes the generation their ad names (g_class_changes). Returns the changes."""
+    changes = g_class_changes(conn)
+    for vin, _car_id, _year, _old, new, _why in changes:
+        conn.execute("UPDATE vehicles SET model_id = ? WHERE vin = ?", (new, vin))
+    return changes

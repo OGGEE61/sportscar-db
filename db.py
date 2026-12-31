@@ -1181,6 +1181,14 @@ def init_db():
         print(f"Migration 45: {sum(moved.values())} cars moved to their generation")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(45,'split_generations')")
 
+    # ── Migration 46: a G-Class's generation from its ad when the VIN does not say ─
+    # The year alone made every G-Class without a telling VIN a W460 (before 1990) or a W463; the ad's
+    # title or description now decides first (model_catalog.g_class_model_id).
+    if not db.execute("SELECT 1 FROM schema_migrations WHERE version = 46").fetchone():
+        from webapp.model_catalog import reassign_g_class
+        print(f"Migration 46: {len(reassign_g_class(db))} G-Classes moved to the generation their ad names")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(46,'g_class_from_ad')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()
