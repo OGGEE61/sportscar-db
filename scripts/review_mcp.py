@@ -69,6 +69,10 @@ server = MCPServer(
         "Every car left uncertain gets a note on the Weryfikacja page (add_review_note): what is known, "
         "what is missing, where to look; propose them with the batch like any other change, and check "
         "list_review_notes first so as not to repeat one. "
+        "Checking a car includes its open notes (open_notes in show_car and in a confirmed CEPiK lookup): "
+        "read each one and say which of its questions the data now answers and which are still open. Propose "
+        "closing a note (resolve_review_note) only when every question in it is answered; when only some are, "
+        "propose a new text with what is left. "
         "To judge whether an ad is suspicious, use the statistics tools (model_stats, find_outliers, "
         "recent_accepted, compare_car, list_models): they run on a local copy of the database, never on "
         "production; say how old the copy is (copy_age_hours) and refresh it with refresh_stats_copy only "
@@ -208,7 +212,8 @@ def check_plate_in_cepik(car: str, plate: str, first_registration_date: str) -> 
     """Ask CEPiK (the state vehicle register) about a car with a pending /plates card (`car`: its ID or
     VIN) with this plate and first
     registration date (YYYY-MM-DD, exact day). When CEPiK knows this same car, the card is approved with
-    the plate, the report is saved and the car takes that date. A miss is remembered, so the same pair
+    the plate, the report is saved and the car takes that date; the answer lists the car's open review
+    notes (open_notes), which the report may answer. A miss is remembered, so the same pair
     is not asked again; it means the plate, the date or both are wrong (or the car is not registered in
     Poland)."""
     from scripts.fetch_cepik import CepikClient
@@ -224,6 +229,7 @@ def check_plate_in_cepik(car: str, plate: str, first_registration_date: str) -> 
         card_id = _card_id(conn, car)
         outcome, report = (check_card_in_cepik(conn, card_id, plate, first_registration_date, client) if card_id
                            else ("not_pending", None))
+        notes = _open_notes(conn, _car_vin(conn, car)) if outcome == "confirmed" else []
     finally:
         conn.close()
     if outcome == "bad_plate":
@@ -238,7 +244,8 @@ def check_plate_in_cepik(car: str, plate: str, first_registration_date: str) -> 
         return json.dumps({"outcome": "Potwierdzone przez CEPiK: tablica zatwierdzona, raport zapisany.",
                            "report": {k: report.get(k) for k in (
                                "make", "model", "year_of_manufacture", "first_registration_date", "registration_status",
-                               "total_owners", "last_odometer_km", "last_odometer_date", "is_stolen")}},
+                               "total_owners", "last_odometer_km", "last_odometer_date", "is_stolen")},
+                           "open_notes": notes},
                           ensure_ascii=False, indent=1)
     return {
         "not_found": "CEPiK nie zna auta z tą tablicą i datą (zapamiętane, nie będzie pytane ponownie).",
@@ -441,7 +448,7 @@ def show_car(vin: str, photos: int = 4) -> list:
     Everything needed to check one car's plate, first registration date, origin and damage: the car's
     stored data, its /plates cards, the CEPiK report with its events (e.g. "Pierwsza rejestracja za
     granicą"), Bielik's view of the origin, damage marks (the portal's or a quote from the ad) and damage
-    history, its live ads (up to 5, newest first, with descriptions; registered_in_pl / first_owner: the
+    history, its open review notes (open_notes), its live ads (up to 5, newest first, with descriptions; registered_in_pl / first_owner: the
     ad's "Zarejestrowany w Polsce" / "Pierwszy właściciel", 1 yes, 0 no, null not given, and only a yes is
     sure), and up to `photos` photos (max 10)."""
     conn = _db()
@@ -462,12 +469,13 @@ def show_car(vin: str, photos: int = 4) -> list:
         cards = conn.execute("SELECT id, status, detected_plate, reviewed_plate FROM plate_review_queue WHERE vin = ? "
                              "ORDER BY id DESC", (vin,)).fetchall()
         lemon = bool(conn.execute("SELECT 1 FROM tags WHERE vin = ? AND tag = ?", (vin, LEMON_TAG)).fetchone())
+        notes = _open_notes(conn, vin)
     finally:
         conn.close()
     car = dict(car)
     info = {
         "id": db.car_label(car.get("car_id")), "vin": vin, "car": _car_name(car), "data_checked_at": car.get("data_checked_at"),
-        "lemon": lemon,
+        "lemon": lemon, "open_notes": notes,
         "plate": {"stored": car["registration_plate"],
                   "cards": [{"status": c["status"], "photo_reading": c["detected_plate"],
                              "reviewed_plate": c["reviewed_plate"]} for c in cards]},
@@ -609,6 +617,11 @@ def _car_vin(conn, key):
     return row["vin"] if row else None
 
 
+def _open_notes(conn, vin):
+    """The car's open review notes, as show_car and a confirmed CEPiK lookup list them."""
+    return [{k: n[k] for k in ("topic", "note", "ad_url", "updated_at")} for n in verification.review_notes(conn, vin=vin)]
+
+
 @server.tool(annotations=READ)
 def list_review_notes(resolved: bool = False) -> str:
     """The review notes (shown on the Weryfikacja page, /verify, and the car's page): open ones oldest first, or with
@@ -639,6 +652,26 @@ def add_review_note(car: str, topic: str, note: str, ad_url: str = "") -> str:
     finally:
         conn.close()
     return error or "Zapisano na stronie „Weryfikacja”."
+
+
+@server.tool(annotations=WRITE)
+def resolve_review_note(car: str, topic: str) -> str:
+    """Close a car's open review note, as ticking it off on the Weryfikacja page does (it moves to the
+    resolved ones, where the user can open it again). `car`: its VIN or ID (#123). `topic`: the note's.
+    Only when every question in the note is answered: when some are left, replace its text with
+    add_review_note. Only when the user agrees."""
+    conn = _db()
+    try:
+        vin = _car_vin(conn, car)
+        if not vin:
+            return f"Nie ma auta {car} (ani takiego VIN-u, ani ID)."
+        note = next((n for n in verification.review_notes(conn, vin=vin) if n["topic"] == topic), None)
+        if not note:
+            return f"Auto {car} nie ma otwartej notatki w temacie {topic}."
+        error = verification.set_note_resolved(conn, note["id"], True)
+    finally:
+        conn.close()
+    return error or f"Zamknięto notatkę: {note['note']}"
 
 
 # ── One car under two IDs ─────────────────────────────────────────────────────
