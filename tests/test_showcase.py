@@ -1,0 +1,102 @@
+"""The dashboard showcase: the car of the day skips damaged, North American and lemon cars, a car
+that came back to the market after a break is a story, and the page section renders."""
+import os
+import sys
+import unittest
+from datetime import datetime
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+os.environ["DB_BACKEND"] = "sqlite"
+
+import db
+from app import app
+from webapp.helpers import LEMON_TAG
+from webapp.services import showcase
+
+TEST_DB = os.path.join(ROOT, "tests", "test_showcase.db")
+NOW = datetime(2026, 12, 20)
+
+# vin, car id, origin, ad price, mileage, description
+CARS = [
+    ("WBSCLEAN000000001", 1, None, 300000, 20000, "BMW M4 CSL, lakier Frozen Brilliant White"),
+    ("WBSDAMAGED0000002", 2, None, 250000, 10000, "BMW M4 CSL"),
+    ("WBSUSA00000000003", 3, "USA", 250000, 10000, "BMW M4 CSL"),
+    ("WBSLEMON000000004", 4, None, 250000, 10000, "BMW M4 CSL"),
+    ("WBSPLAIN000000005", 5, None, 340000, 60000, "BMW M4 Competition"),
+]
+
+
+class TestShowcase(unittest.TestCase):
+    def setUp(self):
+        db.DB_PATH = TEST_DB
+        if os.path.exists(TEST_DB):
+            os.remove(TEST_DB)
+        db.init_db()
+        conn = db.get_db()
+        for vin, car_id, origin, price, km, text in CARS:
+            conn.execute("INSERT INTO vehicles (vin, car_id, make, model, year, model_id, origin_market, photo) "
+                         "VALUES (?, ?, 'BMW', 'M4', 2023, 'm4_g82', ?, 'photos/x.jpg')", (vin, car_id, origin))
+            conn.execute("INSERT INTO pending_listings (source, source_listing_id, vin, status, is_listing_active, import_offer, "
+                         "make, model, year, price_pln, mileage_km, raw_title, raw_description, scraped_at) "
+                         "VALUES ('otomoto', ?, ?, 'approved', 1, 0, 'BMW', 'M4', 2023, ?, ?, ?, '', '2026-12-19')",
+                         (f"ad{car_id}", vin, price, km, text))
+            conn.execute("INSERT INTO listing_observations (vin, source, source_listing_id, price_pln, mileage_km, "
+                         "observed_at, first_seen_at) VALUES (?, 'otomoto', ?, ?, ?, '2026-12-19', '2026-12-01')",
+                         (vin, f"ad{car_id}", price, km))
+        conn.execute("INSERT INTO damaged_listings (source, source_listing_id, reason) VALUES ('otomoto', 'ad2', 'portal')")
+        conn.execute("INSERT INTO tags (vin, tag) VALUES ('WBSLEMON000000004', ?)", (LEMON_TAG,))
+        # Car 5 was on sale in the autumn, gone for a month, and is back with a lower price
+        for at, price, removed in (("2026-09-25", 360000, None), ("2026-10-20", 355000, "2026-10-21")):
+            conn.execute("INSERT INTO listing_observations (vin, source, source_listing_id, price_pln, mileage_km, "
+                         "observed_at, removed_at, seller_name) VALUES ('WBSPLAIN000000005', 'olx', 'old5', ?, 55000, ?, ?, 'jan')",
+                         (price, at, removed))
+        conn.commit()
+        conn.close()
+
+    def tearDown(self):
+        for suffix in ("", "-shm", "-wal"):
+            if os.path.exists(TEST_DB + suffix):
+                os.remove(TEST_DB + suffix)
+
+    def build(self):
+        conn = db.get_db()
+        try:
+            return showcase.build(conn, now=NOW)
+        finally:
+            conn.close()
+
+    def test_car_of_the_day_skips_damaged_overseas_and_lemons(self):
+        s = self.build()
+        self.assertEqual(s["car_of_day"]["car_id"], 1)
+        self.assertEqual({r["car_id"] for r in s["runners"]}, {5})
+        why = [w["text"] for w in s["car_of_day"]["why"]]
+        self.assertIn("M4 CSL", why)
+        self.assertIn("Lakier mat", why)
+
+    def test_a_car_back_on_the_market_is_a_story(self):
+        s = self.build()
+        self.assertEqual(s["story_count"], 1)
+        story = s["stories"][0]
+        self.assertEqual((story["car_id"], story["times"], story["change"]), (5, 2, -20000))
+        self.assertTrue(story["live"])
+
+    def test_garage_counts_the_model(self):
+        (tile,) = self.build()["garage"]
+        self.assertEqual((tile["id"], tile["count"], tile["median"]), ("m4_g82", 5, 250000))
+        self.assertEqual(tile["overseas"], 0.2)
+
+    def test_section_renders(self):
+        app.config["TESTING"] = True
+        with mock.patch.dict(os.environ):
+            os.environ.pop("ADMIN_PASSWORD", None)       # no login in the test app
+            resp = app.test_client().get("/api/dashboard/showcase")
+        self.assertEqual(resp.status_code, 200)
+        page = resp.get_data(as_text=True)
+        self.assertIn("Auto dnia", page)
+        self.assertIn("/vehicle/WBSCLEAN000000001", page)
+
+
+if __name__ == "__main__":
+    unittest.main()
