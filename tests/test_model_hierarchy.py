@@ -139,6 +139,8 @@ class TestSplitGenerations(unittest.TestCase):
         self.assertIn("Generacja:", page)
         self.assertIn("/models?model=m240i_g42", page)
         self.assertIn("BMW M240i", page)
+        # Every block is closed where it opens: one stray </div> pushed the page out of its container
+        self.assertEqual(page.count("<div"), page.count("</div>"))
 
 
 if __name__ == "__main__":
