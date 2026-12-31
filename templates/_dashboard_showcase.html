@@ -4,8 +4,7 @@
 {% macro chips(rare, limit=6) -%}
 {% for r in rare[:limit] %}<span class="badge rar {{ kind_cls[r.kind] }} me-1 mb-1" title="{{ r.quote }}">{{ r.label }}</span>{% endfor %}
 {%- endmacro %}
-{% macro thumb(path, cls) %}<span class="sc-thumb {{ cls }}">{% if path %}<img src="{{ media_url(path) }}" loading="lazy" decoding="async" alt="" onerror="this.remove()">{% endif %}</span>{% endmacro %}
-{% macro zl(x) %}{% if x %}{{ x|num }} zł{% else %}–{% endif %}{% endmacro %}
+{% from "_garage.html" import thumb, zl, garage_head, garage_row %}
 {% macro km(x) %}{% if x %}{{ x|num }} km{% else %}–{% endif %}{% endmacro %}
 {% macro car_id(c) %}<span class="car-id">#{{ c.car_id }}</span>{% endmacro %}
 
@@ -72,43 +71,11 @@
   <div class="table-responsive">
     <table class="table table-hover table-sm align-middle mb-0 sc-models">
       <thead class="table-light">
-        <tr>
-          <th>Model</th>
-          <th class="text-end">Aktywne</th>
-          <th class="text-end">Mediana</th>
-          <th>Trend 12 tyg.</th>
-          <th class="text-end d-none d-md-table-cell">Zakres</th>
-          <th class="text-end" title="Mediana dni do zniknięcia ogłoszenia, ostatnie 180 dni">Dni na rynku</th>
-          <th class="text-end d-none d-lg-table-cell" title="Auta z USA/Kanady wśród aktywnych">USA/Kanada</th>
-          <th class="text-end d-none d-lg-table-cell" title="Aktywne ogłoszenia aut po szkodzie">Po szkodzie</th>
-          <th class="text-end" title="Aktywne ogłoszenia z edycją limitowaną albo lakierem na zamówienie">Perełki</th>
-        </tr>
+        {{ garage_head() }}
       </thead>
       <tbody>
         {% for g in s.garage %}
-        <tr class="{{ 'sc-more d-none' if loop.index > 12 }}" onclick="location.href='/models?model={{ g.id }}'" style="cursor:pointer">
-          <td>
-            <div class="d-flex align-items-center gap-2">
-              {{ thumb(g.photo, 'sc-thumb-sm') }}
-              <div><div class="fw-semibold">{{ g.name }}</div><div class="small text-muted">{{ g.years }}</div></div>
-            </div>
-          </td>
-          <td class="text-end fw-semibold">{{ g.count }}</td>
-          <td class="text-end fw-semibold text-nowrap">{{ zl(g.median) }}</td>
-          <td>
-            {% if g.trend %}
-            <svg class="sc-spark" viewBox="0 0 {{ g.trend.w }} {{ g.trend.h }}" width="110" height="28" preserveAspectRatio="none" aria-hidden="true">
-              <path d="{{ g.trend.path }}"/>
-              <circle cx="{{ g.trend.end[0] }}" cy="{{ g.trend.end[1] }}" r="3" class="{{ 'up' if g.trend.up else 'down' }}"/>
-            </svg>
-            {% else %}<span class="small text-muted">za mało danych</span>{% endif %}
-          </td>
-          <td class="text-end small text-muted text-nowrap d-none d-md-table-cell">{{ zl(g.min) }} – {{ zl(g.max) }}</td>
-          <td class="text-end">{{ g.days|int if g.days is not none else '–' }}</td>
-          <td class="text-end d-none d-lg-table-cell {{ 'text-danger' if g.overseas >= 0.3 }}">{{ '%.0f'|format(g.overseas * 100) }}%</td>
-          <td class="text-end d-none d-lg-table-cell {{ 'text-danger' if g.damaged >= 0.15 }}">{{ '%.0f'|format(g.damaged * 100) }}%</td>
-          <td class="text-end">{% if g.rare %}<span class="badge rar rar-ed">{{ g.rare }}</span>{% else %}<span class="text-muted">–</span>{% endif %}</td>
-        </tr>
+        {{ garage_row(g, 'sc-more d-none' if loop.index > 12 else '') }}
         {% endfor %}
       </tbody>
     </table>

@@ -17,7 +17,11 @@ from webapp.model_catalog import (
     LEGACY_IDS,
     STANDARD_MODELS,
     alpina_model_id,
+    display_name,
+    g_class_changes,
+    g_class_model_id,
     get_selection,
+    reassign_g_class,
     reassign_split_models,
     resolve_model_ids,
 )
@@ -65,6 +69,10 @@ class TestCatalog(unittest.TestCase):
         self.assertEqual(get_selection("f_bmw_m4")["ids"], ["m4_f82"])
         self.assertIsNone(get_selection("nope"))
 
+    def test_a_car_is_named_by_its_generation(self):
+        self.assertEqual(display_name("g_w463", "Klasa G", "W460 / W461 / W463"), ("Klasa G", "W463"))
+        self.assertEqual(display_name(None, "Klasa G", "W460 / W461 / W463"), ("Klasa G", "W460 / W461 / W463"))
+
     def test_an_old_id_opens_the_whole_model(self):
         self.assertEqual(get_selection("m240i")["ids"], ["m240i_f22", "m240i_g42"])
 
@@ -87,6 +95,47 @@ class TestAlpina(unittest.TestCase):
     def test_no_series_is_no_answer(self):
         self.assertIsNone(alpina_model_id(None, "BMW E24 635 CSI Pakiet Alpina", 1987))
         self.assertIsNone(alpina_model_id(None, "BMW Alpina 4.4 Bi-Turbo", 2011))
+
+
+class TestGClass(unittest.TestCase):
+    """A G-Class without a chassis code in its VIN: the ad names its generation before the year does."""
+    def test_the_title_names_the_generation(self):
+        self.assertEqual(g_class_model_id("UNVERIFIED-OLX-1", "Mercedes G280 Professional, Greenliner", None), "g_w461")
+        self.assertEqual(g_class_model_id("WDB12345678901234", "Mercedes-Benz G 500 4MATIC", None), "g_w463")
+        self.assertEqual(g_class_model_id("WDB12345678901234", "Mercedes 240 GD W460", None), "g_w460")
+
+    def test_the_vin_wins(self):
+        self.assertIsNone(g_class_model_id("WDB4632761X123456", "Mercedes G 280 Professional", None))
+        self.assertIsNone(g_class_model_id("WDCYC7DF1EX123456", "Mercedes 240 GD W460", None))
+
+    def test_the_description_only_when_it_points_to_one(self):
+        self.assertEqual(g_class_model_id("UNVERIFIED-OLX-1", "Mercedes Klasa G", "Model W461 z 2005"), "g_w461")
+        self.assertIsNone(g_class_model_id("UNVERIFIED-OLX-1", "Mercedes Klasa G", "W460 / W461 / W463"))
+        self.assertIsNone(g_class_model_id("UNVERIFIED-OLX-1", "Mercedes Klasa G", "Wolf z wojska"))
+        # A title that names one generation is not overruled by its description
+        self.assertEqual(g_class_model_id("UNVERIFIED-OLX-1", "Mercedes 250 GD W460", "jak G 500"), "g_w460")
+
+    def test_stored_cars_take_the_generation_their_ad_names(self):
+        db.DB_PATH = TEST_DB
+        if os.path.exists(TEST_DB):
+            os.remove(TEST_DB)
+        db.init_db()
+        conn = db.get_db()
+        for vin, model_id, title in [("UNVERIFIED-OLX-1", "g_w463", "Mercedes G280 Professional"),
+                                     ("UNVERIFIED-OLX-2", "g_w460", "Mercedes 240 GD Wolf"),
+                                     ("WDB4632761X123456", "g_w463", "Mercedes G 280 Professional")]:
+            conn.execute("INSERT INTO vehicles (vin, make, model, year, model_id) VALUES (?, 'Mercedes-Benz', 'Klasa G', 2010, ?)",
+                         (vin, model_id))
+            conn.execute("INSERT INTO pending_listings (source, source_listing_id, vin, raw_title, scraped_at) "
+                         "VALUES ('olx', ?, ?, ?, '2026-12-01')", (vin, vin, title))
+        self.assertEqual([c[0] for c in g_class_changes(conn)], ["UNVERIFIED-OLX-1"])
+        reassign_g_class(conn)
+        got = dict(conn.execute("SELECT vin, model_id FROM vehicles").fetchall())
+        conn.close()
+        for suffix in ("", "-shm", "-wal"):
+            if os.path.exists(TEST_DB + suffix):
+                os.remove(TEST_DB + suffix)
+        self.assertEqual(got, {"UNVERIFIED-OLX-1": "g_w461", "UNVERIFIED-OLX-2": "g_w460", "WDB4632761X123456": "g_w463"})
 
 
 class TestSplitGenerations(unittest.TestCase):
@@ -139,6 +188,17 @@ class TestSplitGenerations(unittest.TestCase):
         self.assertIn("Generacja:", page)
         self.assertIn("/models?model=m240i_g42", page)
         self.assertIn("BMW M240i", page)
+        # Every block is closed where it opens: one stray </div> pushed the page out of its container
+        self.assertEqual(page.count("<div"), page.count("</div>"))
+
+    def test_a_make_opens_its_overview(self):
+        app.config["TESTING"] = True
+        with mock.patch.dict(os.environ):
+            os.environ.pop("ADMIN_PASSWORD", None)
+            page = app.test_client().get("/models?make=BMW").get_data(as_text=True)
+        self.assertIn("BMW: modele na rynku", page)
+        self.assertIn("/models?model=f_bmw_m240i", page)
+        self.assertEqual(page.count("<div"), page.count("</div>"))
 
 
 if __name__ == "__main__":

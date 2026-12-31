@@ -10,6 +10,7 @@ from flask import Flask
 from db import car_label, get_db
 from webapp.services import r2
 from webapp.regions import location
+from webapp.model_catalog import display_name
 from webapp.helpers import IS_PRODUCTION, LEMON_TAG, LEMON_TITLE, ROOT_DIR, came_from, is_abroad, is_plausible_vin, is_valid_registration_plate, plain_text
 
 
@@ -150,6 +151,7 @@ def create_app() -> Flask:
     app.jinja_env.tests["plausible_vin"] = is_plausible_vin
     app.jinja_env.tests["valid_plate"] = is_valid_registration_plate
     app.jinja_env.globals["media_url"] = media_url
+    app.jinja_env.globals["display_name"] = display_name
     app.jinja_env.globals["location"] = location
     app.jinja_env.globals["is_abroad"] = is_abroad
     app.jinja_env.globals["came_from"] = came_from

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_garage.html" import garage_head, garage_row %}
+{% block title %}{{ make }} – Analiza rynku – SportsCar DB{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/showcase.css?v={{ showcase_css_version }}">{% endblock %}
+
+{% block content %}
+{# A make's overview: its models and their generations with the dashboard's market numbers #}
+<div class="mb-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="mb-0">Analiza modelu</h2>
+    <span class="badge bg-secondary">Obserwacje rynku</span>
+  </div>
+
+  {% with current_make=make, selected=None %}{% include "_model_picker.html" %}{% endwith %}
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span class="fw-bold">{{ make }}: modele na rynku</span>
+    <span class="badge bg-light text-muted border">{{ families|sum(attribute="count") }} aktywnych ogłoszeń{% if asof %} · przeliczone {{ asof }}{% endif %} · kliknij generację albo model, aby zobaczyć analizę</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover table-sm align-middle mb-0 sc-models">
+      <thead class="table-light">
+        {{ garage_head() }}
+      </thead>
+      <tbody>
+        {% for f in families %}
+        <tr class="table-light">
+          <td colspan="9" class="small">
+            <a href="/models?model={{ f.id }}" class="fw-bold text-reset text-decoration-none">{{ f.name }}</a>
+            <span class="text-muted">· {{ f.years }} · {{ f.count }} aktywnych{% if f.gens > 1 %} · {{ f.gens }} {{ 'generacje' if f.gens < 5 else 'generacji' }}{% endif %}</span>
+          </td>
+        </tr>
+        {% for g in f.rows %}{{ garage_row(g) }}{% endfor %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if quiet %}
+  <div class="card-footer bg-white small text-muted py-2">
+    Bez aktywnych ogłoszeń:
+    {% for f in quiet %}<a href="/models?model={{ f.id }}" class="text-muted">{{ f.name }}</a>{{ ", " if not loop.last }}{% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
