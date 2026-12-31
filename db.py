@@ -1172,6 +1172,15 @@ def init_db():
             db.execute(f"ALTER TABLE vehicles ADD COLUMN {col} {kind}")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(44,'paint_from_photo')")
 
+    # ── Migration 45: catalog entries split into their generations ────────────
+    # M240i, M550d, TT RS, S2000 and the R8 V10 covered two generations each and the Alpina entry every
+    # Alpina; their cars get the generation they belong to (model_catalog.reassign_split_models).
+    if not db.execute("SELECT 1 FROM schema_migrations WHERE version = 45").fetchone():
+        from webapp.model_catalog import reassign_split_models
+        moved = reassign_split_models(db)
+        print(f"Migration 45: {sum(moved.values())} cars moved to their generation")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(45,'split_generations')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()
