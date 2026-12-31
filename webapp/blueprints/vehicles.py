@@ -8,6 +8,7 @@ from db import get_db, parse_car_id, query_batch, resolve_placeholder
 from webapp import invalidate_notifications
 from webapp.helpers import (CC_MAX, CC_MIN, CC_STEP, FUELS, LEMON_TAG, NOW, WRONG_MODEL, WRONG_MODEL_NOTE, car_flags_sql, damaged_ad_sql,
                             engine_filter, safe_float, safe_int, script_json)
+from webapp.model_catalog import model_notes
 from webapp.regions import CITY_TO_REGION, REGION_NAMES
 from webapp.services import verification
 from webapp.services.photos import store_photo
@@ -425,7 +426,7 @@ def vehicle_detail(vin):
         ("SELECT tag, source_method, created_at FROM tags WHERE vin=?", (vin,)),
         ("SELECT * FROM vin_correction_log WHERE old_vin=? OR new_vin=? ORDER BY created_at DESC", (vin, vin)),
         # The newest ad's data for the rich view
-        ("""SELECT photos, equipment, raw_description,
+        ("""SELECT photos, equipment, raw_description, raw_title,
                    ai_summary, ai_equipment, ai_reasoning, ai_suggested_market, ai_interior_color, ai_conflict
             FROM pending_listings WHERE vin=? ORDER BY scraped_at DESC LIMIT 1""", (vin,)),
         ("SELECT * FROM cepik_reports WHERE vin=?", (vin,)),
@@ -494,6 +495,10 @@ def vehicle_detail(vin):
         cepik_data = None
 
     can_fetch_cepik = bool(vehicle["registration_plate"] and first_reg and first_reg["first_registration_date"])
+    # What is worth knowing about the car's model or generation (webapp.model_catalog notes)
+    notes = model_notes(vehicle["model_id"], " ".join(filter(None, (vehicle["make"], vehicle["model"], vehicle["variant"],
+                                                                   orig["raw_title"] if orig else None))),
+                        vehicle["year"])
 
     # From North America: almost always a damaged car, so its page points to the auctions. Only the
     # origin market tells: where the VIN says it was built does not (every X3 is built in the USA,
@@ -524,6 +529,7 @@ def vehicle_detail(vin):
         ai_data=ai_data,
         cepik_data=cepik_data,
         can_fetch_cepik=can_fetch_cepik,
+        notes=notes,
     )
 
 

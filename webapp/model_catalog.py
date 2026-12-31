@@ -14,7 +14,12 @@ STANDARD_MODELS = [
         "variant": "B3 / B5 / D3 / D5",
         "years": "2005–",
         "engine": "Biturbo / D-Turbo · 350-600 HP · RWD/AWD",
-        "where": "(v.make = 'Alpina' OR v.variant LIKE '%Alpina%' OR v.model LIKE '%Alpina%')"
+        "where": "(v.make = 'Alpina' OR v.variant LIKE '%Alpina%' OR v.model LIKE '%Alpina%')",
+        "notes": [
+            {"text": "XD3 F25 (2013–2017) ma silnik N57 (3.0 Bi-Turbo diesel, 350 KM), nie M57. "
+                     "N57 uchodzi za mniej trwały niż M57.",
+             "match": "xd3", "years": (2013, 2017)},
+        ],
     },
     {
         "id": "audi_r8_v8",
@@ -630,6 +635,21 @@ STANDARD_MODELS = [
 STANDARD_MODELS = sorted(STANDARD_MODELS, key=lambda m: (m["make"], m["name"]))
 
 DEFAULT_MODEL_ID = "x3_m40i_g01"
+
+
+def model_notes(model_id, text="", year=None, all_notes=False):
+    """The catalog's "Warto wiedzieć" notes for a car of this model: those whose "match" word is in the
+    car's text (its make, model, variant and ad title) and whose "years" (first, last) hold its year.
+    all_notes=True: every note of the model (the /models page).
+
+    A catalog entry may have "notes": [{"text": ..., "match": "xd3", "years": (2013, 2017)}], both
+    conditions optional. Notes are what is worth knowing about a model or one of its generations
+    (an engine, a weak point), told in Polish."""
+    model = get_model(model_id) or {}
+    text = (text or "").lower()
+    return [n["text"] for n in model.get("notes", [])
+            if all_notes or ((not n.get("match") or n["match"] in text)
+                             and (not n.get("years") or (year and n["years"][0] <= year <= n["years"][1])))]
 
 
 def get_model(model_id):
