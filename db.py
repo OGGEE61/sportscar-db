@@ -1159,6 +1159,19 @@ def init_db():
     db.execute("CREATE INDEX IF NOT EXISTS idx_logs_source_url ON scraper_logs(source, list_url, run_date)")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(43,'scan_indexes')")
 
+    # ── Migration 44: the body paint as seen on the car's photo ───────────────
+    # Written by scripts/maintenance/scan_paint.py (a vision model reads the photo, with the ad's
+    # colour and paint name as hints); the ad's color_ext stays as the seller gave it. The dashboard's
+    # "Ciekawe kolory" reads it. paint_color is one word of scan_paint.COLORS, paint_finish one of
+    # metalik/perła/mat/solid/nie_wiem, paint_wrap 1 for a foil wrap.
+    have = {r[1] for r in db.execute("PRAGMA table_info(vehicles)").fetchall()}
+    for col, kind in (("paint_color", "TEXT"), ("paint_shade", "TEXT"), ("paint_finish", "TEXT"),
+                      ("paint_name", "TEXT"), ("paint_wrap", "INTEGER"), ("paint_confidence", "REAL"),
+                      ("paint_checked_at", "TEXT"), ("paint_model", "TEXT")):
+        if col not in have:
+            db.execute(f"ALTER TABLE vehicles ADD COLUMN {col} {kind}")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(44,'paint_from_photo')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()

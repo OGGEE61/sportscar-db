@@ -12,7 +12,11 @@ sightings.
   many days an ad usually stays up, the share of North American imports and of damaged cars.
 - Historie aut: cars that came back to the market after a break, chapter by chapter.
 - Rzadkości: active ads with a pearl (rarity.PEARLS): a limited edition or a paint made to order.
+- Ciekawe kolory: active ads whose car has an unusual body colour (green, purple, orange, brown...)
+  as its photo shows it (vehicles.paint_*, read by scripts/maintenance/scan_paint.py), whatever the
+  price; each colour in turn, the rarest first.
 """
+import re
 import statistics
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
@@ -46,6 +50,13 @@ ACTIVE_PAGE = 300           # active ads read per query (their descriptions are 
 
 CATALOG = {m["id"]: m for m in STANDARD_MODELS}
 PAINT_PEARLS = {"BMW Individual", "Paint to Sample", "Lakier Manufaktur", "Audi exclusive"}
+# Ciekawe kolory: the colours shown (scan_paint.COLORS) and their swatch; a wrap or a colour the
+# model was unsure of is left out.
+COLOR_HEX = {"zielony": "#2f7d4a", "fioletowy": "#6d3fa0", "pomarańczowy": "#ea6a1a", "żółty": "#f2c318",
+             "złoty": "#c8a24a", "brązowy": "#6f4a2f", "beżowy": "#d6c3a0", "bordowy": "#7a1f2b",
+             "błękitny": "#5aaee0", "różowy": "#e56b9f"}
+MIN_PAINT_CONFIDENCE = 0.7
+COLOR_CARDS = 12
 
 # One row per ad: when it was first and last seen, when it disappeared (NULL while any sighting is
 # live), its prices as "date=price" pairs, its mileage range and seller.
@@ -109,7 +120,8 @@ def _polish_time(utc):
 
 def _load(conn):
     vehicles = {r["vin"]: dict(r) for r in conn.execute(
-        "SELECT vin, car_id, make, model, variant, year, model_id, origin_market, vin_status, photo FROM vehicles")}
+        "SELECT vin, car_id, make, model, variant, year, model_id, origin_market, vin_status, photo, "
+        "paint_color, paint_shade, paint_finish, paint_name, paint_wrap, paint_confidence FROM vehicles")}
     damaged_cars = {r["vin"] for r in conn.execute("SELECT DISTINCT vin FROM condition_reports WHERE accident_free = 0")}
     damaged_ads = {(r["source"], r["source_listing_id"]) for r in conn.execute(
         "SELECT source, source_listing_id FROM damaged_listings WHERE dismissed = 0")}
@@ -218,6 +230,39 @@ def _ad_card(a):
             "power_hp": a["power_hp"], "city": a["location_city"], "price": a["price_pln"], "km": a["mileage_km"],
             "photo": a["photo"], "url": a["source_url"], "source": a["source"],
             "rare": [{"kind": k, "label": lab, "quote": q} for k, lab, q in a["rare"]]}
+
+
+def _paint(v):
+    """The car's body paint for Ciekawe kolory, or None when it is an everyday colour or uncertain."""
+    if (v.get("paint_color") not in COLOR_HEX or v.get("paint_wrap")
+            or (v.get("paint_confidence") or 0) < MIN_PAINT_CONFIDENCE):
+        return None
+    name, finish = v.get("paint_name"), v.get("paint_finish")
+    label = name or v["paint_color"]
+    if finish in ("metalik", "perła", "mat") and not re.search(r"metal|pearl|perł|frozen|matt?\b", label, re.IGNORECASE):
+        label += f" · {finish}"
+    return {"color": v["paint_color"], "hex": COLOR_HEX[v["paint_color"]], "shade": v.get("paint_shade"),
+            "finish": finish, "name": name, "label": label, "confidence": v["paint_confidence"]}
+
+
+def _colors(active):
+    """(cards, legend): the ads with an unusual colour, one colour after another (the rarest colour
+    first; a known paint name, then the surest answer first within a colour), and the count per colour."""
+    by_color = defaultdict(list)
+    for a in active:
+        if a["paint"] and a["photo"]:
+            by_color[a["paint"]["color"]].append(a)
+    for ads in by_color.values():
+        ads.sort(key=lambda a: (bool(a["paint"]["name"]), a["paint"]["confidence"], a["scraped_at"] or ""),
+                 reverse=True)
+    order = sorted(by_color, key=lambda c: (len(by_color[c]), c))
+    cards, depth = [], 0
+    while len(cards) < COLOR_CARDS and any(len(by_color[c]) > depth for c in order):
+        cards += [by_color[c][depth] for c in order if len(by_color[c]) > depth]
+        depth += 1
+    legend = [{"color": c, "hex": COLOR_HEX[c], "count": len(by_color[c])}
+              for c in sorted(by_color, key=lambda c: -len(by_color[c]))]
+    return [{**_ad_card(a), "paint": a["paint"]} for a in cards[:COLOR_CARDS]], legend
 
 
 def _sparkline(points, w=150, h=38):
@@ -372,6 +417,7 @@ def build(conn, now=None):
             filter(None, (a["make"], a["model"], a["variant"])))
         a["median"], a["median_basis"] = _market_median(market, a["model_id"], a["year"])
         a["rare"] = _priced_like_the_edition(a, model_medians.get(a["model_id"]))
+        a["paint"] = _paint(v)
         active.append(a)
 
     scored = sorted(((s, a) for a in active if (s := _day_score(a, now))),
@@ -383,6 +429,7 @@ def build(conn, now=None):
 
     rare = [a for a in active if a["photo"] and any(lab in PEARLS for _, lab, _ in a["rare"])]
     rare.sort(key=lambda a: (sum(_pearl_rank(lab) for _, lab, _ in a["rare"]), a["price_pln"]), reverse=True)
+    colors, color_legend = _colors(active)
     legend = defaultdict(int)
     for a in active:
         for kind, label, _ in a["rare"]:
@@ -399,4 +446,6 @@ def build(conn, now=None):
         "stories": [s for s in stories if s["photo"]][:6],
         "rare": [_ad_card(a) for a in rare[:12]],
         "legend": [{"kind": k, "label": lab, "count": n} for (k, lab), n in sorted(legend.items(), key=lambda x: -x[1])],
+        "colors": colors,
+        "color_legend": color_legend,
     }

@@ -1,4 +1,4 @@
-{# The dashboard's showcase (webapp.services.showcase): Auto dnia, Modele, Historie aut, Rzadkości #}
+{# The dashboard's showcase (webapp.services.showcase): Auto dnia, Modele, Historie aut, Rzadkości, Ciekawe kolory #}
 {% from "_source.html" import source_badge %}
 {% set kind_cls = {'edycja': 'rar-ed', 'lakier': 'rar-paint', 'wnętrze': 'rar-int'} %}
 {% macro chips(rare, limit=6) -%}
@@ -192,6 +192,36 @@
             <div>{{ chips(a.rare) }}</div>
             {% set q = (a.rare|rejectattr('label', 'equalto', 'Manual')|first).quote %}
             <div class="small text-muted fst-italic mt-1 sc-quote">„…{{ q[:140] }}…”</div>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if s.colors %}
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-header bg-white py-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <span class="fw-bold">Ciekawe kolory</span>
+      <span class="badge bg-light text-muted border">{{ s.color_legend|sum(attribute="count") }} ogłoszeń · kolor odczytany ze zdjęcia, nazwa lakieru z ogłoszenia albo zgadnięta · to wskazówki, nie sprawdzone fakty</span>
+    </div>
+    <div class="mt-2">{% for l in s.color_legend %}<span class="badge sc-color me-1 mb-1"><span class="sc-swatch" style="background:{{ l.hex }}"></span>{{ l.color }} · {{ l.count }}</span>{% endfor %}</div>
+  </div>
+  <div class="card-body">
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3">
+      {% for a in s.colors %}
+      <div class="col">
+        <div class="card h-100 border-0 shadow-sm">
+          <a href="/vehicle/{{ a.vin }}" class="d-block sc-card-photo">{% if a.photo %}<img src="{{ media_url(a.photo) }}" loading="lazy" decoding="async" alt="{{ a.name }}" class="rounded-top" onerror="this.remove()">{% endif %}</a>
+          <div class="card-body p-3">
+            <div class="fw-semibold"><a href="/vehicle/{{ a.vin }}" class="text-reset text-decoration-none">{{ car_id(a) }} {{ a.name }}</a></div>
+            <div class="small text-muted mb-1">{{ a.year }} · {{ km(a.km) }}</div>
+            <div class="fw-bold mb-2" style="color:#1d4ed8">{{ zl(a.price) }}</div>
+            <span class="badge sc-color" title="{{ a.paint.shade or '' }}"><span class="sc-swatch" style="background:{{ a.paint.hex }}"></span>{{ a.paint.label }}</span>
+            {% if a.paint.shade %}<div class="small text-muted fst-italic mt-1">{{ a.paint.shade }}</div>{% endif %}
           </div>
         </div>
       </div>
