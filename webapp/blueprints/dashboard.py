@@ -12,7 +12,7 @@ from webapp.services.time_to_sell import ADS_SQL as TIME_TO_SELL_ADS_SQL, time_t
 from webapp.helpers import (FUELS, KM_MAX, KM_MIN, KM_STEP, car_flags_sql, car_visible_sql, damage_history_sql, damaged_ad_sql,
                             fuel_filter, is_abroad, mileage_filter, script_json, trend_line)
 from webapp.services.d1_usage import READS_PER_DAY, rows_read_today
-from webapp.model_catalog import DEFAULT_MODEL_ID, STANDARD_MODELS, get_model
+from webapp.model_catalog import DEFAULT_MODEL_ID, get_selection, model_menu
 from webapp.regions import CITY_TO_REGION, REGION_NAMES, resolve_region
 
 bp = Blueprint("dashboard", __name__)
@@ -370,7 +370,8 @@ def model_analytics():
     conn = get_db()
 
     selected_id = request.args.get("model", DEFAULT_MODEL_ID)
-    current_model = get_model(selected_id) or get_model(DEFAULT_MODEL_ID)
+    # A generation, or a model with all its generations (model_catalog.get_selection)
+    current_model = get_selection(selected_id) or get_selection(DEFAULT_MODEL_ID)
 
     # Strict query matching this exact generation - NO loose cross-model fallback!
     # Cars with a stored model_id are matched by it; only cars not yet assigned
@@ -396,8 +397,9 @@ def model_analytics():
     fuel, fuel_conds, fuel_params = fuel_filter(request.args)
     km_from, km_to = mileage_filter(request.args)
     extra = "".join(f" AND {c}" for c in fuel_conds)
-    condition = f"(v.model_id = ? OR (v.model_id IS NULL AND ({rule}))){extra}"
-    rows = conn.execute(base_sql.format(condition=condition), (current_model['id'], *fuel_params)).fetchall()
+    ids = current_model["ids"]
+    condition = f"(v.model_id IN ({', '.join('?' * len(ids))}) OR (v.model_id IS NULL AND ({rule}))){extra}"
+    rows = conn.execute(base_sql.format(condition=condition), (*ids, *fuel_params)).fetchall()
     # Newest observation first (the page's default sort; the table headers re-sort in the browser)
     vehicles = sorted((dict(r) for r in rows), key=lambda v: v.get("observed_at") or "", reverse=True)
     # Mileage of the car's newest priced sighting; a car without one does not pass a mileage limit
@@ -456,7 +458,7 @@ def model_analytics():
     # numbers move with the daily scraper runs
     selling = stored(f"time_to_sell:{current_model['id']}:{fuel}:{km_from}:{km_to}:{int(with_no_vin)}",
                      TIME_TO_SELL_TTL_S, lambda: time_to_sell([dict(a) for a in conn.execute(
-                         TIME_TO_SELL_ADS_SQL.format(condition=condition), (current_model['id'], *fuel_params))],
+                         TIME_TO_SELL_ADS_SQL.format(condition=condition), (*ids, *fuel_params))],
                          counted))
 
     # Price vs Mileage scatter data
@@ -507,7 +509,7 @@ def model_analytics():
 
     return render_template(
         "model_analytics.html",
-        models=STANDARD_MODELS,
+        menu=model_menu(),
         selected_model=current_model,
         fuel=fuel, fuels=FUELS, km_from=km_from, km_to=km_to, km_min=KM_MIN, km_max=KM_MAX, km_step=KM_STEP,
         stats=stats,

@@ -354,7 +354,7 @@ def _approve_listing(conn, listing, overrides=None, fetch_ad=True):
         )
 
     try:
-        assign_model_id(conn, vin, listing.get("model_id"))
+        assign_model_id(conn, vin, listing.get("model_id"), listing.get("raw_title"))
     except Exception as e:  # model_id column not migrated yet
         print(f"[model_id] not assigned for {vin}: {e}")
 

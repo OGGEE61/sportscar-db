@@ -1802,13 +1802,13 @@ class TestNewModelRules(unittest.TestCase):
 
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
-        from webapp.model_catalog import get_model
+        from webapp.model_catalog import LEGACY_IDS, family_id, get_model
         for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x", "c63_w205", "e63_w213", "m340d", "m550d", "x3_m40d", "sq7"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
         for model_id, variant in (("m440i_g22", "M440i G22"), ("m140i_f20", "M140i F20"), ("w201_cosworth", "W201 Cosworth"),
-                                 ("bmw_m3_e36", "E36 M3"), ("bmw_m5_e34", "E34 M5"), ("m240i", "M240i"),
+                                 ("bmw_m3_e36", "E36 M3"), ("bmw_m5_e34", "E34 M5"), ("m240i_f22", "M240i"), ("m240i_g42", "M240i"),
                                  ("m8_f9x", "F9x M8"),
                                  ("bmw_m5_e60", "E60 M5"),
                                  ("bmw_m3_e9x", "E9x M3"),
@@ -1816,11 +1816,14 @@ class TestNewModelRules(unittest.TestCase):
                                  ("e63_w213", "W213 E63 AMG"),
                                  ("sq7_4m_tdi", "SQ7 4M TDI"),
                                  ("x3_m40d_g01", "M40d G01"),
-                                 ("m550d", "M550d"),
+                                 ("m550d_f10", "M550d"), ("m550d_g30", "M550d"),
                                  ("m340d_g20", "M340d G20"),
                                  ):
             self.assertEqual(get_model(model_id)["variant"], variant)
-            self.assertIn(model_id, {c.model_id for c in run_all.ALL_FLEET})
+            # A scraper of a model split into generations declares the old id: the rules pick the generation
+            declared = {c.model_id for c in run_all.ALL_FLEET}
+            self.assertTrue(model_id in declared
+                            or any(LEGACY_IDS.get(d) == family_id(get_model(model_id)) for d in declared), model_id)
 
     def test_dealer_stock_is_skipped_for_every_model(self):
         year = date.today().year

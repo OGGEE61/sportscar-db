@@ -59,19 +59,38 @@
     <span class="badge bg-secondary">Obserwacje rynku</span>
   </div>
 
-  <!-- Model selector dropdown -->
-  <div class="pb-2">
-    <select class="form-select shadow-sm" style="max-width: 450px; font-weight: 500;" onchange="window.location.href='/models?model='+this.value">
-      {% for make, group in models|groupby('make') %}
-      <optgroup label="── {{ make }} ──">
-        {% for m in group %}
-        <option value="{{ m.id }}" {% if m.id == selected_model.id %}selected{% endif %}>
-          {{ m.name }} ({{ m.years }})
-        </option>
-        {% endfor %}
-      </optgroup>
+  <!-- Make, model, generation: a make opens its first model; a model with several generations
+       opens all of them, the buttons narrow it to one -->
+  {% set current_make = selected_model.make %}
+  <div class="d-flex flex-wrap gap-2 pb-2">
+    <select class="form-select shadow-sm" style="max-width: 200px; font-weight: 500;" aria-label="Marka"
+            onchange="window.location.href='/models?model='+this.value">
+      {% for group in menu %}
+      <option value="{{ group.families[0].id }}" {% if group.make == current_make %}selected{% endif %}>{{ group.make }}</option>
       {% endfor %}
     </select>
+    <select class="form-select shadow-sm" style="max-width: 340px; font-weight: 500;" aria-label="Model"
+            onchange="window.location.href='/models?model='+this.value">
+      {% for group in menu if group.make == current_make %}
+      {% for f in group.families %}
+      <option value="{{ f.id }}" {% if f.id == selected_model.family_id %}selected{% endif %}>
+        {{ f.name }} ({{ f.years }}){% if f.gens > 1 %} · {{ f.gens }} {{ 'generacje' if f.gens < 5 else 'generacji' }}{% endif %}
+      </option>
+      {% endfor %}
+      {% endfor %}
+    </select>
+  </div>
+  {% if selected_model.gens|length > 1 %}
+  <div class="d-flex flex-wrap gap-2 align-items-center" role="group" aria-label="Generacja">
+    <span class="small text-muted me-1">Generacja:</span>
+    <a href="/models?model={{ selected_model.family_id }}"
+       class="btn btn-sm {{ 'btn-primary' if selected_model.is_family else 'btn-outline-secondary' }}">Wszystkie</a>
+    {% for g in selected_model.gens %}
+    <a href="/models?model={{ g.id }}" title="{{ g.name }}"
+       class="btn btn-sm {{ 'btn-primary' if g.id == selected_model.id else 'btn-outline-secondary' }}">{{ g.gen }} <span class="opacity-75">{{ g.years }}</span></a>
+    {% endfor %}
+  </div>
+  {% endif %}
   </div>
 </div>
 
