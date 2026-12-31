@@ -61,7 +61,7 @@ class TestOriginReview(unittest.TestCase):
         self.assertIn("tuner satelitarny", page)
         self.assertIn("https://www.otomoto.pl/oferta/1", page)
         self.assertIn("Rozbieżności rynku", self.client.get("/review").get_data(as_text=True))
-        self.assertNotIn("Bielik wskazuje", self.client.get(f"/vehicle/{CALM}").get_data(as_text=True))
+        self.assertNotIn("Bielik", self.client.get(f"/vehicle/{CALM}").get_data(as_text=True))
 
     def approve_ad(self, vin, sid, origin):
         """A new ad of the car approved as the review queue does, with the scraper's origin market."""

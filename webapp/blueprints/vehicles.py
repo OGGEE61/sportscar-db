@@ -426,8 +426,7 @@ def vehicle_detail(vin):
         ("SELECT tag, source_method, created_at FROM tags WHERE vin=?", (vin,)),
         ("SELECT * FROM vin_correction_log WHERE old_vin=? OR new_vin=? ORDER BY created_at DESC", (vin, vin)),
         # The newest ad's data for the rich view
-        ("""SELECT photos, equipment, raw_description, raw_title,
-                   ai_summary, ai_equipment, ai_interior_color
+        ("""SELECT photos, equipment, raw_description, raw_title
             FROM pending_listings WHERE vin=? ORDER BY scraped_at DESC LIMIT 1""", (vin,)),
         ("SELECT * FROM cepik_reports WHERE vin=?", (vin,)),
         # Whether the car can be looked up in CEPiK
@@ -465,20 +464,6 @@ def vehicle_detail(vin):
         photos = json.loads(orig["photos"]) if orig["photos"] else []
         equipment = json.loads(orig["equipment"]) if orig["equipment"] else []
         raw_desc = orig["raw_description"]
-    # Bielik's analysis of the car, made from all its ads (enrich_with_bielik.py); until the car has
-    # one, that of its newest ad
-    source = vehicle if vehicle["ai_processed_at"] else orig
-    ai_data = {"summary": None, "equipment": [], "interior": vehicle["color_int"],
-               "ad_count": vehicle["ai_ad_count"] if source is vehicle else 1}
-    if source:
-        ai_data["summary"] = source["ai_summary"]
-        try:
-            ai_data["equipment"] = json.loads(source["ai_equipment"] or "[]")
-        except ValueError:
-            pass
-        if source["ai_interior_color"]:
-            ai_data["interior"] = source["ai_interior_color"]
-
     # CEPiK report
     cepik_data = None
     try:
@@ -524,7 +509,6 @@ def vehicle_detail(vin):
         photos=photos,
         equipment=equipment,
         raw_desc=raw_desc,
-        ai_data=ai_data,
         cepik_data=cepik_data,
         can_fetch_cepik=can_fetch_cepik,
         notes=notes,

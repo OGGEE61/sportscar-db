@@ -229,13 +229,7 @@ def review_detail(pid):
         return "Nie znaleziono ogłoszenia", 404
     photos = json.loads(listing["photos"]) if listing["photos"] else []
     equipment = json.loads(listing["equipment"]) if listing["equipment"] else []
-    ai_equipment = []
-    if listing["ai_equipment"]:
-        try:
-            ai_equipment = json.loads(listing["ai_equipment"]) if isinstance(listing["ai_equipment"], str) else listing["ai_equipment"]
-        except Exception:
-            ai_equipment = []
-    return render_template("review_detail.html", listing=listing, photos=photos, equipment=equipment, ai_equipment=ai_equipment)
+    return render_template("review_detail.html", listing=listing, photos=photos, equipment=equipment)
 
 
 @bp.route("/review/<int:pid>/approve", methods=["POST"])
