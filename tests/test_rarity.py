@@ -1,0 +1,81 @@
+"""Rarity tags read from ad text: quotes from real ads that must be tagged, and look-alikes that must not."""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from webapp.services.rarity import EDITION, INTERIOR, PAINT, ad_text, rarities
+
+
+def labels(make, text, transmission=None):
+    return {label for _, label, _ in rarities(make, ad_text(text, ""), transmission)}
+
+
+class TestTagged(unittest.TestCase):
+    def test_editions(self):
+        self.assertIn("CS", labels("BMW", "Na sprzedaż wyjątkowe BMW M2 CS w perfekcyjnym stanie"))
+        self.assertIn("Edycja jubileuszowa M", labels("BMW", "BMW M5 Competition w limitowanej serii Edition 35 Jahre"))
+        self.assertIn("Limitowana", labels("BMW", "Tradycja marki z Monachium. 1 z 200 wyprodukowanych sztuk."))
+        self.assertIn("AMG Black Series", labels("Mercedes-Benz", "Mercedes-Benz C 63 AMG Black Series"))
+        self.assertIn("AMG Edition", labels("Mercedes-Benz", "GLA AMG 45 4MATIC AMG Night Edition"))
+        self.assertIn("Porsche GT", labels("Porsche", "Porsche Cayman GT4"))
+        self.assertIn("Audi Edition", labels("Audi", "Audi R8 Coupé 5.2 FSI quattro Plus. Audi R8 V10 610KM"))
+
+    def test_paints(self):
+        found = labels("BMW", "Lakier - lakierowanie BMW Individual Frozen Pure Grey (C5A)")
+        self.assertTrue({"BMW Individual", "Lakier mat"} <= found)
+        self.assertIn("Rzadki kolor", labels("BMW", "lakierowanie BMW Individual Java Green (P7V)"))
+        self.assertIn("designo / Manufaktur", labels("Mercedes-Benz", "w topowym kolorze designo magno allanite grey"))
+        self.assertIn("Audi exclusive", labels("Audi", "Lakier: Java Green metallic Audi exclusive – lakier specjalny"))
+        self.assertIn("Paint to Sample", labels("Porsche", "911 GT3 w kolorze Paint to Sample"))
+
+    def test_interiors(self):
+        self.assertIn("Fotele kubełkowe carbon", labels("BMW", "Tapicerka czarna. Fotele Recaro."))
+        self.assertIn("Fotele kubełkowe carbon", labels("BMW", "fotele M Carbon kubełkowe"))
+        self.assertIn("Skóra Merino / Individual", labels("BMW", "Skóra BMW Individual Merino"))
+        self.assertIn("Kolorowe wnętrze", labels("BMW", "tapicerka: skóra Merino w kolorze Kyalami Orange"))
+        self.assertIn("Wnętrze designo / Exclusive", labels("Mercedes-Benz", "M001 Exclusive leather - gray"))
+
+    def test_kinds(self):
+        kinds = {k for k, _, _ in rarities("BMW", ad_text("M4 CSL, lakier Frozen, fotele M Carbon", ""))}
+        self.assertEqual(kinds, {EDITION, PAINT, INTERIOR})
+
+    def test_manual_from_the_ad_parameters(self):
+        self.assertIn("Manual", labels("BMW", "M2", transmission="Manualna"))
+        self.assertNotIn("Manual", labels("Toyota", "GR Yaris", transmission="Manualna"))   # every one is manual
+
+    def test_quote_shows_where_it_was_read(self):
+        (_, _, quote), = rarities("BMW", ad_text("Auto w kolorze Sao Paulo Yellow, stan idealny", ""))
+        self.assertIn("sao paulo yellow", quote)
+
+
+class TestNotTagged(unittest.TestCase):
+    def test_a_look_is_not_the_edition(self):
+        self.assertNotIn("CS", labels("BMW", "BMW M2 Competition, lotka M2 CS, dyfuzor"))
+        self.assertNotIn("AMG Black Series", labels("Mercedes-Benz", "C 63 AMG, felgi Black Series 19 cali"))
+        self.assertNotIn("Porsche GT", labels("Porsche", "Cayman S, pakiet wizualny GT4"))
+
+    def test_details_are_not_a_coloured_interior(self):
+        self.assertNotIn("Kolorowe wnętrze", labels("BMW", "skóra czarna, przeszycia w kolorze czerwonym"))
+        self.assertNotIn("Kolorowe wnętrze", labels("BMW", "pasy bezpieczeństwa w kolorze czerwonym"))
+
+    def test_individual_trim_is_not_a_paint(self):
+        self.assertNotIn("BMW Individual", labels("BMW", "BMW Individual Shadow Line, BMW Individual podsufitka antracytowa"))
+
+    def test_designo_leather_is_not_a_paint(self):
+        self.assertNotIn("designo / Manufaktur", labels("Mercedes-Benz", "designo skóra nappa, lakier czarny"))
+
+    def test_standard_leather_is_not_merino(self):
+        self.assertNotIn("Skóra Merino / Individual", labels("BMW", "pełna skóra, fotele elektryczne z pamięcią"))
+
+    def test_rules_stay_with_their_make(self):
+        self.assertEqual(labels("Audi", "Audi RS3 w kolorze czarnym, Black Series"), set())
+        self.assertNotIn("CS", labels("Audi", "M3 CS"))
+
+    def test_matt_film_is_not_a_matt_paint(self):
+        self.assertNotIn("Lakier mat", labels("BMW", "cały samochód w folii matt PPF"))
+
+
+if __name__ == "__main__":
+    unittest.main()

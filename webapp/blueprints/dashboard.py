@@ -6,6 +6,7 @@ from flask import Blueprint, current_app, jsonify, make_response, redirect, rend
 from db import get_db, is_placeholder_vin, query_batch, real_vin_sql
 from webapp import _inject_notifications, invalidate_notifications
 from webapp.services.scraper_logs import group_runs
+from webapp.services import showcase
 from webapp.services.stored_cache import stored
 from webapp.services.time_to_sell import ADS_SQL as TIME_TO_SELL_ADS_SQL, time_to_sell
 from webapp.helpers import (FUELS, KM_MAX, KM_MIN, KM_STEP, car_flags_sql, car_visible_sql, damage_history_sql, damaged_ad_sql,
@@ -226,6 +227,7 @@ def _otomoto_session():
 SUMMARY_TTL_S = 3 * 3600
 CHARTS_TTL_S = 24 * 3600   # a recompute reads ~90k D1 rows (the weekly chart most of them)
 TIME_TO_SELL_TTL_S = 6 * 3600   # the /models "Jak szybko schodzą ogłoszenia" card, per model and filters
+SHOWCASE_TTL_S = 24 * 3600   # a rebuild reads about one row per sighting (~80k D1 rows)
 
 
 @bp.route("/api/dashboard/summary")
@@ -304,6 +306,21 @@ def _load_charts():
 @bp.route("/api/dashboard/charts")
 def dashboard_charts():
     return _private_cache(jsonify(_cached("charts", lambda: stored("dashboard_charts", CHARTS_TTL_S, _load_charts))))
+
+
+def _load_showcase():
+    conn = get_db()
+    try:
+        return showcase.build(conn)
+    finally:
+        conn.close()
+
+
+@bp.route("/api/dashboard/showcase")
+def dashboard_showcase():
+    """Auto dnia, Garaż modeli, Historie aut, Rzadkości: one stored row, rebuilt once a day."""
+    data = _cached("showcase", lambda: stored("dashboard_showcase", SHOWCASE_TTL_S, _load_showcase))
+    return _private_cache(make_response(render_template("_dashboard_showcase.html", s=data)), seconds=600)
 
 
 @bp.route("/api/dashboard/recent")

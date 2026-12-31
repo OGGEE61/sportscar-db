@@ -1,0 +1,135 @@
+{# The dashboard's showcase (webapp.services.showcase): Auto dnia, Garaż modeli, Historie aut, Rzadkości #}
+{% from "_source.html" import source_badge %}
+{% set kind_cls = {'edycja': 'c-ed', 'lakier': 'c-paint', 'wnętrze': 'c-int'} %}
+{% macro chips(rare, limit=6) -%}
+<div class="sc-chips">{% for r in rare[:limit] %}<span class="sc-chip {{ kind_cls[r.kind] }}" title="{{ r.quote }}">{{ r.label }}</span>{% endfor %}</div>
+{%- endmacro %}
+{% macro photo(path) %}{% if path %}style="background-image:url('{{ media_url(path) }}')"{% endif %}{% endmacro %}
+{% macro zl(x) %}{{ x|num if x else '–' }}{{ ' zł' if x }}{% endmacro %}
+{% macro km(x) %}{{ x|num if x else '–' }}{{ ' km' if x }}{% endmacro %}
+
+<div class="showcase">
+  <div class="sc-top">
+    <div class="sc-brand">Garaż <span>na dziś</span></div>
+    <div class="sc-asof mono">przeliczone {{ s.asof }} · {{ s.active }} aktywnych ogłoszeń · {{ s.garage|length }} modeli</div>
+  </div>
+  <div class="sc-stripe"></div>
+
+  {% set c = s.car_of_day %}
+  {% if c %}
+  <section class="sc-cod">
+    <a class="sc-cod-photo" href="/vehicle/{{ c.vin }}" {{ photo(c.photo) }}><span class="sc-kicker">Auto dnia</span></a>
+    <div class="sc-cod-body">
+      <div class="sc-eyebrow">{{ c.make }} · {{ c.year }}{% if c.power_hp %} · {{ c.power_hp }} KM{% endif %}{% if c.city %} · {{ c.city }}{% endif %}</div>
+      <h3><a href="/vehicle/{{ c.vin }}">#{{ c.car_id }} {{ c.name }}</a></h3>
+      <div class="sc-nums">
+        <div><span class="sc-big mono">{{ zl(c.price) }}</span><span class="sc-sub">cena</span></div>
+        <div><span class="sc-big mono">{{ km(c.km) }}</span><span class="sc-sub">przebieg</span></div>
+        <div><span class="sc-big mono">{{ c.points }}</span><span class="sc-sub">punktów</span></div>
+      </div>
+      <div class="sc-why"><div class="sc-why-h">Dlaczego to auto</div>
+        <ul>{% for w in c.why %}<li><b class="mono">+{{ w.points }}</b> {{ w.text }}</li>{% endfor %}</ul>
+      </div>
+      {{ chips(c.rare) }}
+      <a class="sc-btn" href="{{ c.url }}" target="_blank" rel="noopener">Ogłoszenie {{ source_badge(c.source) }} →</a>
+    </div>
+  </section>
+  <div class="sc-runners">
+    {% for a in s.runners %}
+    <a class="sc-runner" href="/vehicle/{{ a.vin }}">
+      <div class="sc-r-photo" {{ photo(a.photo) }}><span class="sc-r-score mono">{{ a.points }}</span></div>
+      <div class="sc-r-body"><div class="sc-r-name">#{{ a.car_id }} {{ a.name }}</div>
+        <div class="sc-r-meta mono">{{ a.year }} · {{ km(a.km) }} · {{ zl(a.price) }}</div>
+        <div class="sc-r-why">{{ a.why[0].text if a.why }}</div></div>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <h4>Garaż modeli</h4>
+  <p class="sc-lead">Każdy model: aktywne ogłoszenia, mediana ceny i jej kierunek z 12 tygodni, ile dni ogłoszenie zwykle wisi, udział aut z Ameryki Północnej i po szkodzie, liczba rzadkich egzemplarzy.</p>
+  <div class="sc-garage">
+    {% for g in s.garage %}
+    <a class="sc-tile{% if loop.index > 16 %} sc-more{% endif %}" href="/models?model={{ g.id }}">
+      <div class="sc-t-photo" {{ photo(g.photo) }}><span class="sc-t-count mono">{{ g.count }}</span></div>
+      <div class="sc-t-body">
+        <div class="sc-t-make">{{ g.make }} · {{ g.years }}</div>
+        <div class="sc-t-name">{{ g.name }}</div>
+        <div class="sc-t-row">
+          <div><span class="mono sc-t-price">{{ zl(g.median) }}</span><span class="sc-sub">mediana</span></div>
+          {% if g.trend %}
+          <svg class="sc-spark" viewBox="0 0 {{ g.trend.w }} {{ g.trend.h }}" width="{{ g.trend.w }}" height="{{ g.trend.h }}" aria-hidden="true">
+            <path d="{{ g.trend.path }}" class="{{ 'up' if g.trend.up else 'down' }}"/>
+            <circle cx="{{ g.trend.end[0] }}" cy="{{ g.trend.end[1] }}" r="2.5" class="{{ 'up' if g.trend.up else 'down' }}"/>
+          </svg>
+          {% else %}<span class="sc-young">zbieramy od niedawna</span>{% endif %}
+        </div>
+        <div class="sc-t-range mono">{{ zl(g.min) }} – {{ zl(g.max) }}</div>
+        <div class="sc-t-stats">
+          <span title="mediana dni do zniknięcia ogłoszenia, ostatnie 180 dni">⏱ <b class="mono">{{ (g.days|int ~ ' dni') if g.days is not none else '–' }}</b></span>
+          <span title="auta z USA/Kanady wśród aktywnych">🇺🇸 <b class="mono">{{ '%.0f'|format(g.overseas * 100) }}%</b></span>
+          <span title="aktywne ogłoszenia aut po szkodzie">⚠ <b class="mono">{{ '%.0f'|format(g.damaged * 100) }}%</b></span>
+          <span title="aktywne z edycją, lakierem lub wnętrzem specjalnym">✦ <b class="mono">{{ g.rare }}</b></span>
+        </div>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  {% if s.garage|length > 16 %}
+  <button type="button" class="sc-btn sc-toggle" onclick="this.closest('.showcase').classList.add('sc-all'); this.remove()">Pokaż wszystkie modele ({{ s.garage|length }})</button>
+  {% endif %}
+
+  <h4>Historie aut</h4>
+  <p class="sc-lead">{{ s.story_count }} aut wróciło na rynek po co najmniej 2 tygodniach przerwy (historia ogłoszeń od 24.09.2026). Każdy kolor to kolejne wystawienie tego samego VIN-u: cena, przebieg, ilu właścicieli zna CEPiK.</p>
+  <div class="sc-stories">
+    {% for st in s.stories %}
+    <div class="sc-story">
+      <div class="sc-s-head">
+        <a class="sc-s-photo" href="/vehicle/{{ st.vin }}" {{ photo(st.photo) }}></a>
+        <div>
+          <div class="sc-s-name"><a href="/vehicle/{{ st.vin }}">#{{ st.car_id }} {{ st.name }}</a></div>
+          <div class="sc-s-meta">{{ st.times }} razy na rynku · {{ st.span }} dni historii{% if st.new_seller %} · nowy sprzedawca{% endif %}{% if st.live %} · <b class="sc-live">na sprzedaż teraz</b>{% endif %}</div>
+          <div class="sc-s-facts mono">
+            <span class="{{ 'sc-neg' if st.change < 0 else 'sc-pos' }}">{{ '+' if st.change > 0 }}{{ zl(st.change) if st.change else '0 zł' }}</span>
+            <span>{{ ('+' ~ km(st.km)) if st.km > 0 else '–' }}</span>
+            {% if st.owners %}<span>{{ st.owners }} właść. (CEPiK)</span>{% endif %}
+            {% if st.damaged %}<span class="sc-warn">wpis o szkodzie</span>{% endif %}
+          </div>
+        </div>
+      </div>
+      <svg class="sc-chart" viewBox="0 0 {{ st.chart.w }} {{ st.chart.h }}" preserveAspectRatio="none" aria-hidden="true">
+        {% for sh in st.chart.shapes %}
+        <path d="{{ sh.path }}" class="sc-ch {{ sh.cls }}"/>
+        <circle cx="{{ sh.x }}" cy="{{ sh.y }}" r="4" class="{{ sh.cls }}"/>
+        <text x="{{ sh.x }}" y="{{ sh.y - 9 }}" class="sc-lbl">{{ sh.label }}</text>
+        <text x="{{ sh.x }}" y="{{ st.chart.h - 5 }}" class="sc-date">{{ sh.date }}</text>
+        {% endfor %}
+      </svg>
+      <ol class="sc-chapters">
+        {% for ch in st.chapters %}
+        <li><span class="mono">{{ ch.first }}</span> {{ zl(ch.first_price) }}{% if ch.price != ch.first_price %} → {{ zl(ch.price) }}{% endif %} · {{ km(ch.km) }} · {{ source_badge(ch.source) }}{% if ch.removed %} · zniknęło {{ ch.removed }}{% endif %}</li>
+        {% endfor %}
+      </ol>
+    </div>
+    {% endfor %}
+  </div>
+
+  <h4>Rzadkości: edycje, lakiery, wnętrza</h4>
+  <p class="sc-lead">Wyczytane z treści ogłoszeń: edycje limitowane i specjalne, lakiery indywidualne (BMW Individual, Paint to Sample, designo), wnętrza specjalne i manual tam, gdzie jest rzadki. To wskazówki z tekstu sprzedającego, nie sprawdzone fakty.</p>
+  <div class="sc-legend">{% for l in s.legend %}<span class="sc-chip {{ kind_cls[l.kind] }}">{{ l.label }} <b class="mono">{{ l.count }}</b></span>{% endfor %}</div>
+  <div class="sc-rares">
+    {% for a in s.rare %}
+    <div class="sc-rare">
+      <a class="sc-rare-photo" href="/vehicle/{{ a.vin }}" {{ photo(a.photo) }}></a>
+      <div class="sc-rare-body">
+        <div class="sc-r-name"><a href="/vehicle/{{ a.vin }}">#{{ a.car_id }} {{ a.name }}</a></div>
+        <div class="sc-r-meta mono">{{ a.year }} · {{ km(a.km) }} · {{ zl(a.price) }}</div>
+        {{ chips(a.rare) }}
+        {% set q = (a.rare|rejectattr('label', 'equalto', 'Manual')|first).quote %}
+        <div class="sc-quote">„…{{ q[:150] }}…”</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="sc-note">Oferty importerów i ogłoszenia poniżej 10 000 zł pominięte. Auto dnia: bez aut po szkodzie, z Ameryki Północnej i cytrynek. Przeliczane raz na dobę.</div>
+</div>

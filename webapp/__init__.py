@@ -156,6 +156,7 @@ def create_app() -> Flask:
     app.jinja_env.globals["LEMON_TAG"] = LEMON_TAG
     app.jinja_env.globals["LEMON_TITLE"] = LEMON_TITLE
     app.jinja_env.globals["css_version"] = _static_version("style.css")
+    app.jinja_env.globals["showcase_css_version"] = _static_version("showcase.css")
 
     from webapp.blueprints import api, auth, cepik, dashboard, deals, plates, review, shortlist, vehicles
     for module in (auth, dashboard, deals, shortlist, vehicles, review, plates, cepik, api):
