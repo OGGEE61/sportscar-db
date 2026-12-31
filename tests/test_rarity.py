@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from webapp.services.rarity import EDITION, INTERIOR, PAINT, ad_text, rarities
+from webapp.services.rarity import EDITION, INTERIOR, PAINT, PEARLS, RULES, ad_text, rarities
 
 
 def labels(make, text, transmission=None):
@@ -18,15 +18,16 @@ class TestTagged(unittest.TestCase):
         self.assertIn("Edycja jubileuszowa M", labels("BMW", "BMW M5 Competition w limitowanej serii Edition 35 Jahre"))
         self.assertIn("Limitowana", labels("BMW", "Tradycja marki z Monachium. 1 z 200 wyprodukowanych sztuk."))
         self.assertIn("AMG Black Series", labels("Mercedes-Benz", "Mercedes-Benz C 63 AMG Black Series"))
-        self.assertIn("AMG Edition", labels("Mercedes-Benz", "GLA AMG 45 4MATIC AMG Night Edition"))
-        self.assertIn("Porsche GT", labels("Porsche", "Porsche Cayman GT4"))
-        self.assertIn("Audi Edition", labels("Audi", "Audi R8 Coupé 5.2 FSI quattro Plus. Audi R8 V10 610KM"))
+        self.assertIn("AMG edycja limitowana", labels("Mercedes-Benz", "G 500 W463 Grand Edition - 500 egzemplarzy na świecie"))
+        self.assertIn("Porsche RS", labels("Porsche", "Porsche 718 Cayman GT4 RS 500KM"))
+        self.assertIn("Audi edycja limitowana", labels("Audi", "Audi R8 V10 Decennium"))
 
     def test_paints(self):
         found = labels("BMW", "Lakier - lakierowanie BMW Individual Frozen Pure Grey (C5A)")
         self.assertTrue({"BMW Individual", "Lakier mat"} <= found)
         self.assertIn("Rzadki kolor", labels("BMW", "lakierowanie BMW Individual Java Green (P7V)"))
-        self.assertIn("designo / Manufaktur", labels("Mercedes-Benz", "w topowym kolorze designo magno allanite grey"))
+        self.assertIn("Lakier designo", labels("Mercedes-Benz", "w topowym kolorze designo magno allanite grey"))
+        self.assertIn("Lakier Manufaktur", labels("Mercedes-Benz", "lakier z palety Manufaktur Hyacinth Red"))
         self.assertIn("Audi exclusive", labels("Audi", "Lakier: Java Green metallic Audi exclusive – lakier specjalny"))
         self.assertIn("Paint to Sample", labels("Porsche", "911 GT3 w kolorze Paint to Sample"))
 
@@ -54,7 +55,7 @@ class TestNotTagged(unittest.TestCase):
     def test_a_look_is_not_the_edition(self):
         self.assertNotIn("CS", labels("BMW", "BMW M2 Competition, lotka M2 CS, dyfuzor"))
         self.assertNotIn("AMG Black Series", labels("Mercedes-Benz", "C 63 AMG, felgi Black Series 19 cali"))
-        self.assertNotIn("Porsche GT", labels("Porsche", "Cayman S, pakiet wizualny GT4"))
+        self.assertNotIn("Porsche RS", labels("Porsche", "Cayman GT4, pakiet wizualny GT4 RS"))
 
     def test_details_are_not_a_coloured_interior(self):
         self.assertNotIn("Kolorowe wnętrze", labels("BMW", "skóra czarna, przeszycia w kolorze czerwonym"))
@@ -64,7 +65,7 @@ class TestNotTagged(unittest.TestCase):
         self.assertNotIn("BMW Individual", labels("BMW", "BMW Individual Shadow Line, BMW Individual podsufitka antracytowa"))
 
     def test_designo_leather_is_not_a_paint(self):
-        self.assertNotIn("designo / Manufaktur", labels("Mercedes-Benz", "designo skóra nappa, lakier czarny"))
+        self.assertNotIn("Lakier designo", labels("Mercedes-Benz", "designo skóra nappa, lakier czarny"))
 
     def test_standard_leather_is_not_merino(self):
         self.assertNotIn("Skóra Merino / Individual", labels("BMW", "pełna skóra, fotele elektryczne z pamięcią"))
@@ -75,6 +76,22 @@ class TestNotTagged(unittest.TestCase):
 
     def test_matt_film_is_not_a_matt_paint(self):
         self.assertNotIn("Lakier mat", labels("BMW", "cały samochód w folii matt PPF"))
+
+
+class TestPearls(unittest.TestCase):
+    """Rzadkości lists only pearls: editions made in small numbers and paints made to order."""
+
+    def test_packages_and_options_are_not_pearls(self):
+        self.assertEqual(labels("Mercedes-Benz", "A45 AMG Yellow Night Edition, edycja specjalna"), set())
+        for option in ("Skóra Merino / Individual", "Fotele kubełkowe carbon", "Kolorowe wnętrze", "Manual",
+                       "Rzadki kolor", "Lakier mat", "Lakier designo"):
+            self.assertNotIn(option, PEARLS)
+
+    def test_every_pearl_has_a_rule(self):
+        self.assertLessEqual(PEARLS, {label for _, label, _, _ in RULES})
+
+    def test_a_tuned_regular_car_is_not_the_edition(self):
+        self.assertNotIn("AMG Black Series", labels("Mercedes-Benz", "C 63 AMG, program z mocniejszej wersji Black Series"))
 
 
 if __name__ == "__main__":

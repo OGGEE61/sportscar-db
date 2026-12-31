@@ -11,7 +11,7 @@ sightings.
 - Garaż modeli: per model, the active ads, their median price, a 12-week trend of the median, how
   many days an ad usually stays up, the share of North American imports and of damaged cars.
 - Historie aut: cars that came back to the market after a break, chapter by chapter.
-- Rzadkości: active ads with an edition, paint or interior tag.
+- Rzadkości: active ads with a pearl (rarity.PEARLS): a limited edition or a paint made to order.
 """
 import statistics
 from collections import defaultdict
@@ -20,7 +20,14 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from webapp.helpers import LEMON_TAG
 from webapp.model_catalog import STANDARD_MODELS
-from webapp.services.rarity import EDITION, INTERIOR, PAINT, ad_text, rarities
+from webapp.services.rarity import (
+    EDITION,
+    HALO_MIN_PRICE,
+    PAINT,
+    PEARLS,
+    ad_text,
+    rarities,
+)
 
 OVERSEAS = ("USA", "Kanada", "USA/Kanada")
 MIN_PRICE = 10000           # below this an ad's price is a placeholder ("1 zł", a monthly rate)
@@ -32,11 +39,13 @@ MIN_GONE_ADS = 3
 CHAPTER_GAP_DAYS = 14       # ads of one car further apart than this are separate times on the market
 MIN_STORY_DAYS = 60
 MAX_STORY_SPREAD = 1.6      # a story whose prices differ more than this has a mistyped price
-RARE_POINTS = {EDITION: 3, PAINT: 2, INTERIOR: 1}
+PEARL_POINTS = {EDITION: 3, PAINT: 2}   # Auto dnia: a pearl (rarity.PEARLS) by its kind
+OPTION_POINTS = 1                       # any other tag (Merino, carbon seats, a standard M colour)
 MANUAL_POINTS = 2
 ACTIVE_PAGE = 300           # active ads read per query (their descriptions are long)
 
 CATALOG = {m["id"]: m for m in STANDARD_MODELS}
+PAINT_PEARLS = {"BMW Individual", "Paint to Sample", "Lakier Manufaktur", "Audi exclusive"}
 
 # One row per ad: when it was first and last seen, when it disappeared (NULL while any sighting is
 # live), its prices as "date=price" pairs, its mileage range and seller.
@@ -141,6 +150,28 @@ def _market(listings, now):
     return by_year
 
 
+def _by_model(by_year):
+    by_model = defaultdict(list)
+    for (model_id, _), prices in by_year.items():
+        by_model[model_id] += prices
+    return by_model
+
+
+def _priced_like_the_edition(a, model_median):
+    """The ad's tags without a halo edition its price cannot be (rarity.HALO_MIN_PRICE)."""
+    return [(k, lab, q) for k, lab, q in a["rare"]
+            if lab not in HALO_MIN_PRICE or (model_median and a["price_pln"] >= HALO_MIN_PRICE[lab] * model_median)]
+
+
+def _pearl_rank(label):
+    """Order of the Rzadkości list: halo editions, numbered series, other editions, paints to order."""
+    if label in HALO_MIN_PRICE:
+        return 5
+    if label == "Limitowana":
+        return 4
+    return 3 if label in PEARLS and label not in PAINT_PEARLS else 2 if label in PEARLS else 0
+
+
 def _market_median(by_year, model_id, year):
     same = by_year.get((model_id, year), [])
     if len(same) >= MIN_MARKET_ADS:
@@ -176,7 +207,7 @@ def _day_score(a, now):
         if label == "Manual":
             parts.append((MANUAL_POINTS, "manualna skrzynia"))
         else:
-            parts.append((RARE_POINTS[kind], label))
+            parts.append((PEARL_POINTS[kind] if label in PEARLS else OPTION_POINTS, label))
     if a["verified"]:
         parts.append((1, "historia potwierdzona w CEPiK"))
     return sum(p for p, _ in parts), parts
@@ -231,7 +262,7 @@ def _garage(active, listings, vehicles, now):
             "days": statistics.median(days) if len(days) >= MIN_GONE_ADS else None,
             "overseas": sum((vehicles.get(v) or {}).get("origin_market") in OVERSEAS for v in vins) / len(vins),
             "damaged": sum(a["damaged"] for a in ads) / len(ads),
-            "rare": sum(any(lab != "Manual" for _, lab, _ in a["rare"]) for a in ads),
+            "rare": sum(any(lab in PEARLS for _, lab, _ in a["rare"]) for a in ads),
             "photo": hero["photo"] if hero else None})
     garage.sort(key=lambda g: -g["count"])
     return garage
@@ -318,6 +349,7 @@ def build(conn, now=None):
     now = now or datetime.now(UTC).replace(tzinfo=None)
     vehicles, damaged_cars, damaged_ads, owners, lemons, listings, rows = _load(conn)
     market = _market(listings, now)
+    model_medians = {m: statistics.median(ps) for m, ps in _by_model(market).items()}
 
     newest = {}         # a car with ads on two sites is shown once, by its newest ad
     for a in sorted(rows, key=lambda a: a["scraped_at"] or ""):
@@ -339,6 +371,7 @@ def build(conn, now=None):
         a["name"] = CATALOG.get(a["model_id"], {}).get("name") or " ".join(
             filter(None, (a["make"], a["model"], a["variant"])))
         a["median"], a["median_basis"] = _market_median(market, a["model_id"], a["year"])
+        a["rare"] = _priced_like_the_edition(a, model_medians.get(a["model_id"]))
         active.append(a)
 
     scored = sorted(((s, a) for a in active if (s := _day_score(a, now))),
@@ -348,13 +381,13 @@ def build(conn, now=None):
 
     stories = _stories(listings, vehicles, damaged_cars, owners, now)
 
-    rare = [a for a in active if a["photo"] and any(lab != "Manual" for _, lab, _ in a["rare"])]
-    rare.sort(key=lambda a: (sum(RARE_POINTS[k] for k, lab, _ in a["rare"] if lab != "Manual"), a["price_pln"]),
-              reverse=True)
+    rare = [a for a in active if a["photo"] and any(lab in PEARLS for _, lab, _ in a["rare"])]
+    rare.sort(key=lambda a: (sum(_pearl_rank(lab) for _, lab, _ in a["rare"]), a["price_pln"]), reverse=True)
     legend = defaultdict(int)
     for a in active:
         for kind, label, _ in a["rare"]:
-            legend[(kind, label)] += 1
+            if label in PEARLS:
+                legend[(kind, label)] += 1
 
     return {
         "asof": _polish_time(now),
