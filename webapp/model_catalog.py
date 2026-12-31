@@ -948,9 +948,19 @@ def model_notes(model_id, text="", year=None, all_notes=False):
                              and (not n.get("years") or (year and n["years"][0] <= year <= n["years"][1])))]
 
 
+_BY_ID = {m["id"]: m for m in STANDARD_MODELS}
+
+
 def get_model(model_id):
     """Return the catalog entry for model_id, or None."""
-    return next((m for m in STANDARD_MODELS if m["id"] == model_id), None)
+    return _BY_ID.get(model_id)
+
+
+def display_name(model_id, model, variant):
+    """(model, generation) to show for a car: the catalog's when it has a model_id ("Klasa G", "W463"),
+    else as scraped ("Klasa G", "W460 / W461 / W463")."""
+    m = _BY_ID.get(model_id)
+    return (m["family"], m["gen"]) if m else (model, variant)
 
 
 def _pick_model_id(ids, variant):

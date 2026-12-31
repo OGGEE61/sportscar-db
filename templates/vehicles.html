@@ -141,9 +141,10 @@
       <div class="d-flex flex-wrap justify-content-between align-items-start mb-1">
         <a href="/vehicle/{{ v.vin }}" class="text-decoration-none text-dark text-truncate fw-semibold"
            style="max-width: 70%;" title="{{ v.make }} {{ v.model }}">
-          {{ v.make }} {{ v.model }}
-          {% if v.variant %}
-          <span class="text-muted fw-normal ms-1">{{ v.variant }}</span>
+          {% set name, gen = display_name(v.model_id, v.model, v.variant) %}
+          {{ v.make }} {{ name }}
+          {% if gen %}
+          <span class="text-muted fw-normal ms-1">{{ gen }}</span>
           {% endif %}
           {% if LEMON_TAG in (v.flag_tags or '').split('|') %}<span class="ms-1" title="{{ LEMON_TITLE }}">🍋</span>{% endif %}
         </a>
