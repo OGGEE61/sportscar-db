@@ -261,30 +261,12 @@
           <span class="ai-sparkle-pill"><i class="bi bi-stars"></i> Bielik AI</span>
           <span class="fw-semibold text-dark small">{% if ai_data.ad_count and ai_data.ad_count > 1 %}Ekspertyza {{ ai_data.ad_count }} ogłoszeń tego auta{% else %}Ekspertyza ogłoszenia{% endif %}</span>
         </div>
-        {% if ai_data and ai_data.market %}
-        <span class="badge bg-white text-secondary border">Rynek: <strong class="text-dark">{{ ai_data.market }}</strong></span>
-        {% endif %}
       </div>
       <div class="ai-summary-body">
         {% if ai_data and ai_data.summary %}
         <div class="ai-text mb-2">{{ ai_data.summary }}</div>
         {% else %}
         <div class="text-muted small fst-italic mb-2">Brak wygenerowanego podsumowania tekstowego dla tego pojazdu.</div>
-        {% endif %}
-
-        {% if vehicle.ai_conflict %}
-        <div class="alert alert-warning py-2 small mb-2">
-          <i class="bi bi-exclamation-triangle me-1"></i>
-          W bazie rynek <strong>{{ vehicle.origin_market }}</strong>, a Bielik wskazuje <strong>{{ vehicle.ai_suggested_market }}</strong>.
-          <a href="#to-check" class="alert-link">Rozstrzygnij</a>
-        </div>
-        {% endif %}
-
-        {% if ai_data and ai_data.reasoning %}
-        <div class="ai-reasoning-callout mb-3">
-          <div class="fw-semibold small text-primary mb-1"><i class="bi bi-info-circle me-1"></i> Pochodzenie / rynek:</div>
-          <div>{{ ai_data.reasoning }}</div>
-        </div>
         {% endif %}
 
         {% if ai_data and ai_data.equipment %}
@@ -586,16 +568,16 @@
   </div>
   {# Auction sites block automatic lookups, so the search opens in the browser; a lot found goes in as the entry's source #}
   {% if vehicle.vin is plausible_vin %}
-  <div class="vin-search {{ 'vin-search-na' if north_american or equipment_hint else '' }}">
+  <div class="vin-search {{ 'vin-search-na' if north_american or origin_hint else '' }}">
     {% if north_american %}
     <span><i class="bi bi-exclamation-triangle me-1"></i>Auto z Ameryki Północnej: prawie zawsze po szkodzie. Poszukaj VIN-u na aukcjach i wklej link do lotu jako źródło wpisu.</span>
-    {% elif equipment_hint %}
-    <span><i class="bi bi-exclamation-triangle me-1"></i>Najpewniej import z Ameryki Północnej ({{ equipment_hint|replace('Kody wyposażenia z ogłoszenia: ', '') }}). Poszukaj VIN-u na aukcjach, a rynek ustaw w „Do sprawdzenia”.</span>
+    {% elif origin_hint %}
+    <span><i class="bi bi-exclamation-triangle me-1"></i>Najpewniej import z Ameryki Północnej ({{ origin_hint|replace('Kody wyposażenia z ogłoszenia: ', '') }}). Poszukaj VIN-u na aukcjach, a rynek ustaw w „Do sprawdzenia”.</span>
     {% else %}
     <span class="text-muted">Sprawdź VIN w sieci:</span>
     {% endif %}
     <span class="d-flex gap-2">
-      <a class="btn btn-sm {{ 'btn-warning' if north_american or equipment_hint else 'btn-outline-secondary' }}" target="_blank" rel="noopener noreferrer"
+      <a class="btn btn-sm {{ 'btn-warning' if north_american or origin_hint else 'btn-outline-secondary' }}" target="_blank" rel="noopener noreferrer"
          href="https://www.google.com/search?q={{ ('"' ~ vehicle.vin ~ '" (bid.cars OR copart OR iaai OR stat.vin OR autoastat)')|urlencode }}">
         <i class="bi bi-search"></i> Aukcje USA</a>
       <a class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener noreferrer"

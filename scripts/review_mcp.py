@@ -1,7 +1,7 @@
 """MCP server for checking, together with Claude, the data of the cars that entered the database:
 plate, first registration date, origin market and damage. Cars not checked yet form a queue; a car is
 shown with all its ads, photos, CEPiK report and damage marks, and marked "Dane sprawdzone" when done.
-The /plates cards (with their photos and CEPiK lookups) and Bielik's origin conflicts have their own tools.
+The /plates cards (with their photos and CEPiK lookups) and the origin conflicts have their own tools.
 
 It runs locally over stdio (Claude Code picks it up from .mcp.json; Claude Desktop can run the same
 command) on the database the scripts use: .env with DB_BACKEND=d1 is production. Decisions go through
@@ -49,7 +49,7 @@ server = MCPServer(
     instructions=(
         "Tools for checking the data of cars in SportsCar DB: plate, first registration date, origin market "
         "and damage. Car by car: list_cars_to_check, show_car (all its ads with descriptions and photos, the "
-        "CEPiK report with its events, damage marks and history, Bielik's view of the origin). Fix what is "
+        "CEPiK report with its events, damage marks and history, the hint of its origin). Fix what is "
         "wrong with the set_* / add_* tools, then mark_car_checked. The plate goes through its /plates card: "
         "list_plate_cards (only_needing_person first), show_plate_card (plate crop and photos: read the plate "
         "yourself), then check_plate_in_cepik with the exact first registration date (ads often give only "
@@ -319,9 +319,9 @@ def list_verify(issue: str = "marked", page: int = 1) -> str:
 
 @server.tool(annotations=READ)
 def list_origin_conflicts(limit: int = 20) -> str:
-    """Cars whose origin market waits for a decision: Bielik (the AI that read the ads) disagrees with the
-    stored one (his reasoning), or the ads list equipment only North American cars have (equipment_hint:
-    the market it points to and why), with the links to the car's live ads."""
+    """Cars whose origin market waits for a decision: the ads list equipment only North American cars
+    have, or the VIN is in the North American format (origin_hint: the market it points to and why; Gulf
+    and Japanese BMWs share that VIN format), with the links to the car's live ads."""
     conn = _db()
     try:
         cars, ads = origin_conflicts(conn)
@@ -329,21 +329,19 @@ def list_origin_conflicts(limit: int = 20) -> str:
         conn.close()
     return json.dumps({
         "conflicts": len(cars), "markets": ORIGIN_CHOICES + [ORIGIN_UNKNOWN],
-        "cars": [{**{"id": db.car_label(c["car_id"])}, **{k: c[k] for k in ("vin", "make", "model", "variant", "year", "origin_market",
-                                       "ai_suggested_market", "ai_reasoning")},
-           "bielik_disagrees": bool(c["ai_conflict"]),
-           "equipment_hint": c["origin_hint"] and {"market": c["origin_hint_market"], "why": c["origin_hint"]},
+        "cars": [{**{"id": db.car_label(c["car_id"])}, **{k: c[k] for k in ("vin", "make", "model", "variant", "year", "origin_market")},
+           "origin_hint": c["origin_hint"] and {"market": c["origin_hint_market"], "why": c["origin_hint"]},
                   "ads": [a["source_url"] for a in ads.get(c["vin"], [])]} for c in cars[:max(1, min(limit, 100))]],
     }, ensure_ascii=False, indent=1)
 
 
 @server.tool(annotations=WRITE)
 def set_origin_market(vin: str, market: str) -> str:
-    """Decide a car's origin market, the market it was BUILT FOR (its version), flagged by Bielik or
+    """Decide a car's origin market, the market it was BUILT FOR (its version), flagged or
     not: "Polska", "Europa", "USA", "Kanada", "Japonia", "Szwajcaria", "Zatoka Perska", "USA/Kanada"
     (North American, but nothing says which of the two), or "nieznany". Not where it was imported from: a European car bought at a Japanese auction stays "Europa" here
     (set_import_country takes "Japonia"). Kept from then on: scraping does not overwrite it and
-    Bielik does not flag it again. Only when the user agrees."""
+    the car is not flagged again. Only when the user agrees."""
     conn = _db()
     try:
         error, _status = decide_origin(conn, vin, market)
@@ -397,8 +395,8 @@ def _by_vin(conn, sql, vins):
 def list_cars_to_check(limit: int = 10, offset: int = 0) -> str:
     """Cars with an approved ad whose data (plate, first registration date, origin, damage) nobody has
     checked yet and no CEPiK report fetched after the newest ad confirms, newest first, each with what
-    stands out: no plate or a pending /plates card, no date or only a year, no origin or Bielik
-    disagreeing, damage marks and damage history. A car CEPiK confirms can still need its damage or
+    stands out: no plate or a pending /plates card, no date or only a year, no origin or a hint
+    of another one, damage marks and damage history. A car CEPiK confirms can still need its damage or
     origin checked: see list_verify (damage, marked, cepik_damage, origin)."""
     conn = _db()
     try:
@@ -428,10 +426,8 @@ def list_cars_to_check(limit: int = 10, offset: int = 0) -> str:
             notes.append(f"data {date} to pewnie sam rok")
         if not c["origin_market"]:
             notes.append("brak rynku")
-        if c["ai_conflict"]:
-            notes.append(f"Bielik uważa, że rynek to {c['ai_suggested_market']}")
         if c["origin_hint_market"] and not c["origin_checked_at"] and c["origin_market"] not in OVERSEAS_ORIGINS:
-            notes.append(f"wyposażenie wskazuje na {c['origin_hint_market']}: {c['origin_hint']}")
+            notes.append(f"podpowiedź rynku {c['origin_hint_market']}: {c['origin_hint']}")
         active = [m["reason"] or "portal" for m in marks.get(vin, []) if not m["dismissed"]]
         if active:
             notes.append("oznaczone jako uszkodzone: " + "; ".join(active))
@@ -447,7 +443,7 @@ def show_car(vin: str, photos: int = 4) -> list:
     """`vin`: the car's VIN or its ID (123 or #123, the number shown before the VIN in the app).
     Everything needed to check one car's plate, first registration date, origin and damage: the car's
     stored data, its /plates cards, the CEPiK report with its events (e.g. "Pierwsza rejestracja za
-    granicą"), Bielik's view of the origin, damage marks (the portal's or a quote from the ad) and damage
+    granicą"), the hint of its origin, damage marks (the portal's or a quote from the ad) and damage
     history, its open review notes (open_notes), its live ads (up to 5, newest first, with descriptions; registered_in_pl / first_owner: the
     ad's "Zarejestrowany w Polsce" / "Pierwszy właściciel", 1 yes, 0 no, null not given, and only a yes is
     sure), and up to `photos` photos (max 10)."""
@@ -484,9 +480,7 @@ def show_car(vin: str, photos: int = 4) -> list:
         "origin": {"stored": car["origin_market"], "decided_by_hand_at": car.get("origin_checked_at"),
                    "imported_from": car.get("imported_from"),
                    "imported_from_decided_at": car.get("imported_from_checked_at"),
-                   "bielik": car.get("ai_suggested_market"), "bielik_disagrees": bool(car.get("ai_conflict")),
-                   "bielik_reasoning": car.get("ai_reasoning"),
-                   "equipment_hint": car.get("origin_hint") and {"market": car.get("origin_hint_market"),
+                   "hint": car.get("origin_hint") and {"market": car.get("origin_hint_market"),
                                                                  "why": car.get("origin_hint")}},
         "damage": {"marks": [{"source": m["source"], "reason": m["reason"] or "portal", "dismissed": bool(m["dismissed"])}
                              for m in marks],

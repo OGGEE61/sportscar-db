@@ -3,7 +3,7 @@ from webapp.helpers import is_valid_registration_plate, safe_float, safe_int
 from webapp.regions import CITY_TO_REGION
 from webapp.model_catalog import assign_model_id
 from webapp.services.plates import normalize_plate, settle_vin_status
-from validation import import_country_from_text, is_plausible_vin, north_american_equipment, vin_fits_make
+from validation import NA_VIN_FORMAT_MARKETS, import_country_from_text, is_plausible_vin, north_american_equipment, north_american_vin, vin_fits_make
 def infer_vehicle_specs(make, model, variant="", raw_title=""):
     """Infer known model specs for performance cars if fields are empty."""
     text = f"{make or ''} {model or ''} {variant or ''} {raw_title or ''}".lower()
@@ -240,6 +240,14 @@ def _approve_listing(conn, listing, overrides=None, fetch_ad=True):
     # Equipment only North American cars have: a hint for the Weryfikacja page, kept until a newer ad shows another
     hint_market, hint_reasons = north_american_equipment(listing.get("raw_description"))
     hint = "Kody wyposażenia z ogłoszenia: " + "; ".join(hint_reasons) if hint_market else None
+    # Else the VIN's format, unless an equipment hint is stored already or the market is one that shares the format
+    year = safe_int(overrides.get("year"), listing.get("year") or 0)
+    vin_reason = None if hint_market else north_american_vin(vin, year)
+    if vin_reason:
+        known = conn.execute("SELECT origin_market, origin_hint_market FROM vehicles WHERE vin = ?", (vin,)).fetchone()
+        markets = {_get("origin_market"), known["origin_market"] if known else None}
+        if not (known and known["origin_hint_market"]) and not markets & set(NA_VIN_FORMAT_MARKETS):
+            hint_market, hint = "USA/Kanada", vin_reason
     # The country the ad says the car was brought from (not the market it was built for)
     imported_from = import_country_from_text(listing.get("raw_description"))
 
@@ -292,7 +300,7 @@ def _approve_listing(conn, listing, overrides=None, fetch_ad=True):
         _get("make") or "Unknown",
         _get("model") or "Unknown",
         _get("variant"),
-        safe_int(overrides.get("year"), listing.get("year") or 0),
+        year,
         final_body_type,
         final_engine_cc,
         final_engine_cyl,

@@ -337,9 +337,9 @@ def to_check_context(conn, vin, message=None, ok=True, needs_force=False):
         # Only a reading that can be a Polish plate is offered; a junk one (a dealer badge) leaves the field empty
         card["suggested"] = (card_plates(reading, plan["car_plate"] if plan else None)[:1] or [""])[0]
         card["date"] = (plan["dates"][:1] or [""])[0] if plan else ""
-    # Bielik disagreeing with the stored origin market: decided here as on the Weryfikacja page
+    # An origin market waiting for a decision: made here as on the Weryfikacja page
     origin = conn.execute(f"""
-        SELECT vin, origin_market, ai_suggested_market, ai_reasoning, ai_conflict, origin_hint_market, origin_hint
+        SELECT vin, origin_market, origin_hint_market, origin_hint
         FROM vehicles v WHERE vin = ? AND {verification.origin_open_sql("v")}
     """, (vin,)).fetchone()
     return {"vin": vin, "card": card, "notes": verification.review_notes(conn, vin=vin), "origin": origin,
@@ -427,7 +427,7 @@ def vehicle_detail(vin):
         ("SELECT * FROM vin_correction_log WHERE old_vin=? OR new_vin=? ORDER BY created_at DESC", (vin, vin)),
         # The newest ad's data for the rich view
         ("""SELECT photos, equipment, raw_description, raw_title,
-                   ai_summary, ai_equipment, ai_reasoning, ai_suggested_market, ai_interior_color, ai_conflict
+                   ai_summary, ai_equipment, ai_interior_color
             FROM pending_listings WHERE vin=? ORDER BY scraped_at DESC LIMIT 1""", (vin,)),
         ("SELECT * FROM cepik_reports WHERE vin=?", (vin,)),
         # Whether the car can be looked up in CEPiK
@@ -468,12 +468,10 @@ def vehicle_detail(vin):
     # Bielik's analysis of the car, made from all its ads (enrich_with_bielik.py); until the car has
     # one, that of its newest ad
     source = vehicle if vehicle["ai_processed_at"] else orig
-    ai_data = {"summary": None, "equipment": [], "reasoning": None, "market": None,
-               "interior": vehicle["color_int"], "has_conflict": False,
+    ai_data = {"summary": None, "equipment": [], "interior": vehicle["color_int"],
                "ad_count": vehicle["ai_ad_count"] if source is vehicle else 1}
     if source:
-        ai_data.update(summary=source["ai_summary"], reasoning=source["ai_reasoning"],
-                       market=source["ai_suggested_market"], has_conflict=bool(source["ai_conflict"]))
+        ai_data["summary"] = source["ai_summary"]
         try:
             ai_data["equipment"] = json.loads(source["ai_equipment"] or "[]")
         except ValueError:
@@ -505,13 +503,13 @@ def vehicle_detail(vin):
     # also those sold in Europe).
     # Built for North America or brought from there: either way the auctions are worth a look.
     north_american = vehicle["origin_market"] in OVERSEAS_ORIGINS or vehicle["imported_from"] in OVERSEAS_ORIGINS
-    # Not decided yet, but the ads list equipment only North American cars have (validation.north_american_equipment)
-    equipment_hint = (vehicle["origin_hint"] if not north_american and vehicle["origin_hint_market"]
+    # Not decided yet, but the ads' equipment or the VIN's format points to North America (webapp/services/listings.py)
+    origin_hint = (vehicle["origin_hint"] if not north_american and vehicle["origin_hint_market"]
                       and not vehicle["origin_checked_at"] else None)
     return render_template("vehicle.html",
         vehicle=vehicle,
         north_american=north_american,
-        equipment_hint=equipment_hint,
+        origin_hint=origin_hint,
         wrong_model=wrong_model,
         damage_marks=damage_marks,
         sold_damaged=sold_damaged,

@@ -1,5 +1,5 @@
-"""The origin review page (/review/origins): cars whose stored origin market and Bielik's disagree,
-and a person's decision, which scraping and later Bielik runs keep."""
+"""The origin review page (/review/origins): cars whose equipment or VIN points to North America
+while the stored market does not, and a person's decision, which scraping keeps."""
 import os
 import sys
 import unittest
@@ -11,7 +11,6 @@ os.environ["DB_BACKEND"] = "sqlite"
 TEST_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_origin_review.db")
 
 import db
-import enrich_with_bielik as enrich
 from app import app
 from webapp.services.listings import _approve_listing
 
@@ -31,11 +30,11 @@ class TestOriginReview(unittest.TestCase):
         os.environ.pop("ADMIN_PASSWORD", None)
         self.addCleanup(patcher.stop)
         conn = db.get_db()
-        conn.execute("INSERT INTO vehicles (vin, make, model, year, origin_market, ai_suggested_market, ai_conflict, "
-                     "ai_reasoning, ai_interior_color) VALUES (?, 'BMW', 'Seria 3', 2020, 'Polska', 'USA', 1, "
-                     "'Sprowadzony z USA, aukcja Copart', 'czarny / skóra')", (FLAGGED,))
+        conn.execute("INSERT INTO vehicles (vin, make, model, year, origin_market, origin_hint_market, origin_hint) "
+                     "VALUES (?, 'BMW', 'Seria 3', 2020, 'Polska', 'USA', 'tuner satelitarny')", (FLAGGED,))
+        # An old Bielik conflict no longer counts
         conn.execute("INSERT INTO vehicles (vin, make, model, year, origin_market, ai_suggested_market, ai_conflict) "
-                     "VALUES (?, 'BMW', 'Seria 3', 2020, 'Polska', 'Polska', 0)", (CALM,))
+                     "VALUES (?, 'BMW', 'Seria 3', 2020, 'Polska', 'USA', 1)", (CALM,))
         conn.execute("INSERT INTO pending_listings (source, source_listing_id, source_url, status, vin, scraped_at, "
                      "raw_description) VALUES ('otomoto', '1', 'https://www.otomoto.pl/oferta/1', 'approved', ?, "
                      "'2026-11-20 10:00:00', 'Auto sprowadzone z USA po aukcji Copart, polski salon nie dotyczy.')",
@@ -59,10 +58,10 @@ class TestOriginReview(unittest.TestCase):
         page = self.client.get("/verify?issue=origin").get_data(as_text=True)
         self.assertIn(FLAGGED, page)
         self.assertNotIn(CALM, page)
-        self.assertIn("Sprowadzony z USA, aukcja Copart", page)
+        self.assertIn("tuner satelitarny", page)
         self.assertIn("https://www.otomoto.pl/oferta/1", page)
         self.assertIn("Rozbieżności rynku", self.client.get("/review").get_data(as_text=True))
-        self.assertIn("Rozstrzygnij", self.client.get(f"/vehicle/{FLAGGED}").get_data(as_text=True))
+        self.assertNotIn("Bielik wskazuje", self.client.get(f"/vehicle/{CALM}").get_data(as_text=True))
 
     def approve_ad(self, vin, sid, origin):
         """A new ad of the car approved as the review queue does, with the scraper's origin market."""
@@ -74,36 +73,30 @@ class TestOriginReview(unittest.TestCase):
         conn.commit()
         conn.close()
 
-    def test_agreeing_with_bielik_sets_his_market_and_interior(self):
+    def test_taking_the_hint_sets_its_market(self):
         r = self.client.post(f"/review/origins/{FLAGGED}", data={"market": "USA"}, headers={"HX-Request": "true"})
         self.assertEqual(r.status_code, 200)
         self.assertIn('id="origin-conflict-count" hx-swap-oob="true">0<', r.get_data(as_text=True))
         car = self.car()
-        self.assertEqual((car["origin_market"], car["ai_conflict"], car["color_int"]), ("USA", 0, "czarny / skóra"))
+        self.assertEqual(car["origin_market"], "USA")
         self.assertIsNotNone(car["origin_checked_at"])
         self.assertNotIn(FLAGGED, self.client.get("/review/origins").get_data(as_text=True))
 
     def test_keeping_the_stored_market_or_unknown(self):
         self.client.post(f"/review/origins/{FLAGGED}", data={"market": "Polska"})
-        self.assertEqual((self.car()["origin_market"], self.car()["color_int"]), ("Polska", None))
+        self.assertEqual(self.car()["origin_market"], "Polska")
         self.client.post(f"/review/origins/{FLAGGED}", data={"market": "nieznany"})
         self.assertIsNone(self.car()["origin_market"])
 
     def test_an_unknown_market_or_car_is_refused(self):
         self.assertEqual(self.client.post(f"/review/origins/{FLAGGED}", data={"market": "Mars"}).status_code, 400)
         self.assertEqual(self.client.post("/review/origins/WBA00000000000000", data={"market": "USA"}).status_code, 404)
-        self.assertEqual(self.car()["ai_conflict"], 1)
+        self.assertIsNone(self.car()["origin_checked_at"])
 
-    def test_the_decision_survives_scraping_and_bielik(self):
+    def test_the_decision_survives_scraping(self):
         self.client.post(f"/review/origins/{FLAGGED}", data={"market": "USA"})
         self.approve_ad(FLAGGED, "2", "Polska")
         self.assertEqual(self.car()["origin_market"], "USA")
-        conn = db.get_db()
-        car = conn.execute("SELECT vin, origin_market, origin_checked_at FROM vehicles WHERE vin = ?", (FLAGGED,)).fetchone()
-        enrich.save_car(conn, car, {"ai_summary": "x", "ai_suggested_market": "Japonia", "ai_reasoning": "z Japonii",
-                                    "ai_equipment": None, "ai_interior_color": None}, 1)
-        conn.close()
-        self.assertEqual(self.car()["ai_conflict"], 0)
 
     def test_scraping_still_fills_an_unchecked_market(self):
         self.approve_ad(CALM, "3", "Europa")

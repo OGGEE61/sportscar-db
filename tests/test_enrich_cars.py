@@ -104,16 +104,16 @@ class TestEnrichCars(unittest.TestCase):
         self.assertIn("120 tys.", multi)
         self.assertNotIn("Odrzucone ogłoszenie", multi)
         m = cars[MULTI]
-        self.assertEqual((m["ai_summary"], m["ai_suggested_market"], m["ai_ad_count"], m["ai_conflict"]),
-                         ("Podsumowanie auta.", "USA", 2, 1))       # Polska in the base, USA per Bielik
+        self.assertEqual((m["ai_summary"], m["ai_suggested_market"], m["ai_ad_count"]),
+                         ("Podsumowanie auta.", None, 2))           # the market is not Bielik's to tell
         self.assertEqual(json.loads(m["ai_equipment"]), ["Head-up", "Dach panoramiczny/szyberdach"])
-        self.assertIsNone(m["color_int"])                           # not taken over a market conflict
+        self.assertEqual(m["color_int"], "czarny / skóra")
         self.assertEqual(cars[SOLO]["color_int"], "czarny / skóra")
 
     def test_a_car_with_one_analysed_ad_text_gets_that_analysis_copied(self):
         cars = self.run_cars()
         self.assertFalse(any("już przeanalizowany" in p for p in self.prompts))
-        self.assertEqual((cars[DONE]["ai_summary"], cars[DONE]["ai_suggested_market"]), ("Gotowe podsumowanie.", "Polska"))
+        self.assertEqual(cars[DONE]["ai_summary"], "Gotowe podsumowanie.")
 
     def test_only_cars_with_a_newer_ad_are_analysed_again(self):
         self.run_cars()

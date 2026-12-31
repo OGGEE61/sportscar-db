@@ -24,14 +24,13 @@ import db
 import enrich_with_bielik as enrich
 
 DEFAULT_MODELS = ["SpeakLeash/bielik-11b-v3.0-instruct:Q4_K_M", "qwen2.5:7b"]
-FIELDS = ["origin_market", "origin_reasoning", "accident_status", "location_region",
+FIELDS = ["accident_status", "location_region",
           "interior_color", "interior_material", "has_panoramic_roof", "key_equipment", "summary"]
 GROUPS = {
     "US/Canada import": "origin_market IN ('USA', 'Kanada', 'USA/Kanada')",
     "damage mentioned": "(raw_description LIKE '%uszkodz%' OR raw_description LIKE '%powypadk%' OR raw_description LIKE '%po kolizji%')",
     "short ad": "length(raw_description) < 250",
     "long ad": "length(raw_description) > 4000",
-    "market conflict today": "ai_conflict = 1",
     "plain": "origin_market IS NULL",
 }
 
@@ -42,7 +41,7 @@ def pick_listings(conn, per_group: int):
     for group, where in GROUPS.items():
         rows = conn.execute(f"""
             SELECT id, source, source_url, raw_title, raw_description, make, model, location_city,
-                   origin_market, ai_suggested_market, ai_summary
+                   origin_market, ai_summary
             FROM pending_listings
             WHERE status = 'approved' AND raw_description IS NOT NULL AND length(raw_description) > 30 AND {where}
             ORDER BY id
@@ -72,17 +71,15 @@ def run_model(model_name, listings):
 
 def render(listings, models, results):
     e = lambda v: html.escape("—" if v in (None, "", []) else (", ".join(v) if isinstance(v, list) else str(v)))
-    rows = ["<tr><th>Model</th><th>Avg s/ad</th><th>Failed</th><th>Market set</th></tr>"]
+    rows = ["<tr><th>Model</th><th>Avg s/ad</th><th>Failed</th></tr>"]
     for m in models:
         res = results[m].values()
         ok = [r for r in res if "data" in r]
         avg = sum(r["seconds"] for r in ok) / len(ok) if ok else 0
-        rows.append(f"<tr><td>{e(m)}</td><td>{avg:.1f}</td><td>{len(res) - len(ok)}</td>"
-                    f"<td>{sum(1 for r in ok if r['data']['origin_market'])}/{len(res)}</td></tr>")
+        rows.append(f"<tr><td>{e(m)}</td><td>{avg:.1f}</td><td>{len(res) - len(ok)}</td></tr>")
     cards = []
     for n, r in enumerate(listings, 1):
-        cols = [f"<div class='col'><h4>Stored today</h4><p><b>Resolver market:</b> {e(r['origin_market'])}<br>"
-                f"<b>AI market:</b> {e(r['ai_suggested_market'])}</p><p>{e(r['ai_summary'])}</p></div>"]
+        cols = [f"<div class='col'><h4>Stored today</h4><p><b>Resolver market:</b> {e(r['origin_market'])}</p><p>{e(r['ai_summary'])}</p></div>"]
         for m in models:
             res = results[m][r["id"]]
             if "data" not in res:

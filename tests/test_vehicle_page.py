@@ -135,13 +135,13 @@ class TestPanelActions(VehiclePageCase):
 
     def test_the_origin_market_is_decided_on_the_car_page(self):
         conn = db.get_db()
-        conn.execute("UPDATE vehicles SET ai_conflict = 1, origin_market = 'Polska', ai_suggested_market = 'USA', "
-                     "ai_reasoning = 'radio satelitarne' WHERE vin = ?", (CAR,))
+        conn.execute("UPDATE vehicles SET origin_hint_market = 'USA', origin_market = 'Polska', "
+                     "origin_hint = 'radio satelitarne' WHERE vin = ?", (CAR,))
         conn.commit()
         conn.close()
-        self.assertIn("Bielik ma rację: USA", self.panel())
+        self.assertIn("Ustaw: USA", self.panel())
         self.client.post(f"/review/origins/{CAR}", data={"market": "USA"}, headers={"HX-Request": "true"})
-        self.assertNotIn("Bielik ma rację", self.panel())
+        self.assertNotIn("Ustaw: USA", self.panel())
 
 
 class TestHeader(VehiclePageCase):

@@ -91,8 +91,8 @@
           <span class="ai-sparkle-pill"><i class="bi bi-stars"></i> Bielik AI</span>
           <span class="fw-semibold text-dark small">Ekspertyza ogłoszenia</span>
         </div>
-        {% if listing.ai_suggested_market or listing.origin_market %}
-        <span class="badge bg-white text-secondary border">Rynek: <strong class="text-dark">{{ listing.ai_suggested_market or listing.origin_market }}</strong></span>
+        {% if listing.origin_market %}
+        <span class="badge bg-white text-secondary border">Rynek: <strong class="text-dark">{{ listing.origin_market }}</strong></span>
         {% endif %}
       </div>
       <div class="ai-summary-body">
@@ -100,13 +100,6 @@
         <div class="ai-text mb-2">{{ listing.ai_summary }}</div>
         {% else %}
         <div class="text-muted small fst-italic mb-2">Brak wygenerowanego podsumowania tekstowego dla tego ogłoszenia.</div>
-        {% endif %}
-
-        {% if listing.ai_reasoning %}
-        <div class="ai-reasoning-callout mb-3">
-          <div class="fw-semibold small text-primary mb-1"><i class="bi bi-info-circle me-1"></i> Pochodzenie / rynek:</div>
-          <div>{{ listing.ai_reasoning }}</div>
-        </div>
         {% endif %}
 
         {% if ai_equipment %}

@@ -1,4 +1,4 @@
-"""Offline tests for the listing enricher's output cleanup and market conflict check."""
+"""Offline tests for the listing enricher's output cleanup; Bielik is not asked about the origin market."""
 import os
 import sys
 import unittest
@@ -9,13 +9,11 @@ import enrich_with_bielik as enrich
 
 
 class TestCleanAnalysis(unittest.TestCase):
-    def test_market_outside_the_list_becomes_none(self):
-        for market in ("Niemcy", "Korea Południowa", "Brak", "", None, 5):
-            self.assertIsNone(enrich.clean_analysis({"origin_market": market})["origin_market"])
-
-    def test_allowed_market_is_kept_in_canonical_form(self):
-        self.assertEqual(enrich.clean_analysis({"origin_market": "usa"})["origin_market"], "USA")
-        self.assertEqual(enrich.clean_analysis({"origin_market": "Zatoka Perska"})["origin_market"], "Zatoka Perska")
+    def test_the_market_is_not_asked_for(self):
+        prompt = enrich.build_prompt("BMW M3", "Sprowadzony z USA", "BMW", "M3")
+        self.assertNotIn("origin", prompt)
+        self.assertNotIn("origin_market", enrich.ANALYSIS_SCHEMA["properties"])
+        self.assertNotIn("ai_suggested_market", enrich.stored_fields({"origin_market": "USA"}))
 
     def test_every_way_of_saying_empty_becomes_none(self):
         for empty in ("nie podano", "null", "Brak informacji", "  ", "brak"):
@@ -36,25 +34,6 @@ class TestCleanAnalysis(unittest.TestCase):
         self.assertFalse(d["has_panoramic_roof"])
         self.assertIsNone(d["summary"])
         self.assertEqual(enrich.clean_analysis({"key_equipment": ["BOSE", "null", 3]})["key_equipment"], ["BOSE"])
-
-
-class TestMarketsConflict(unittest.TestCase):
-    def test_empty_side_is_no_conflict(self):
-        self.assertFalse(enrich.markets_conflict(None, "USA"))
-        self.assertFalse(enrich.markets_conflict("USA", None))
-
-    def test_poland_and_europe_agree_both_ways(self):
-        self.assertFalse(enrich.markets_conflict("Polska", "Europa"))
-        self.assertFalse(enrich.markets_conflict("Europa", "Polska"))
-
-    def test_resolver_usa_kanada_covers_both(self):
-        self.assertFalse(enrich.markets_conflict("USA/Kanada", "Kanada"))
-        self.assertFalse(enrich.markets_conflict("USA/Kanada", "USA"))
-        self.assertTrue(enrich.markets_conflict("USA/Kanada", "Europa"))
-
-    def test_real_disagreement(self):
-        self.assertTrue(enrich.markets_conflict("USA", "Polska"))
-        self.assertTrue(enrich.markets_conflict("Japonia", "Europa"))
 
 
 if __name__ == "__main__":

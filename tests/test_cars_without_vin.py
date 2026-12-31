@@ -157,7 +157,7 @@ class TestQueues(NoVinCase):
         self.ingest()
         conn = db.get_db()
         conn.execute("UPDATE vehicles SET registration_plate = 'WW12345', first_registration_date = '2018-05-05', "
-                     "origin_market = 'USA', ai_conflict = 1")
+                     "origin_market = 'Polska', origin_hint_market = 'USA'")
         conn.commit()
         conn.close()
 
