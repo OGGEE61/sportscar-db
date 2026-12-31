@@ -17,6 +17,7 @@ from webapp.model_catalog import (
     LEGACY_IDS,
     STANDARD_MODELS,
     alpina_model_id,
+    display_name,
     get_selection,
     reassign_split_models,
     resolve_model_ids,
@@ -64,6 +65,10 @@ class TestCatalog(unittest.TestCase):
         self.assertEqual((e46["ids"], e46["family_id"], len(e46["gens"])), (["bmw_m3_e46"], "f_bmw_m3", 4))
         self.assertEqual(get_selection("f_bmw_m4")["ids"], ["m4_f82"])
         self.assertIsNone(get_selection("nope"))
+
+    def test_a_car_is_named_by_its_generation(self):
+        self.assertEqual(display_name("g_w463", "Klasa G", "W460 / W461 / W463"), ("Klasa G", "W463"))
+        self.assertEqual(display_name(None, "Klasa G", "W460 / W461 / W463"), ("Klasa G", "W460 / W461 / W463"))
 
     def test_an_old_id_opens_the_whole_model(self):
         self.assertEqual(get_selection("m240i")["ids"], ["m240i_f22", "m240i_g42"])
@@ -140,6 +145,15 @@ class TestSplitGenerations(unittest.TestCase):
         self.assertIn("/models?model=m240i_g42", page)
         self.assertIn("BMW M240i", page)
         # Every block is closed where it opens: one stray </div> pushed the page out of its container
+        self.assertEqual(page.count("<div"), page.count("</div>"))
+
+    def test_a_make_opens_its_overview(self):
+        app.config["TESTING"] = True
+        with mock.patch.dict(os.environ):
+            os.environ.pop("ADMIN_PASSWORD", None)
+            page = app.test_client().get("/models?make=BMW").get_data(as_text=True)
+        self.assertIn("BMW: modele na rynku", page)
+        self.assertIn("/models?model=f_bmw_m240i", page)
         self.assertEqual(page.count("<div"), page.count("</div>"))
 
 

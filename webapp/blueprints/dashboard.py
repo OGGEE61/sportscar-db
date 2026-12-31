@@ -12,7 +12,7 @@ from webapp.services.time_to_sell import ADS_SQL as TIME_TO_SELL_ADS_SQL, time_t
 from webapp.helpers import (FUELS, KM_MAX, KM_MIN, KM_STEP, car_flags_sql, car_visible_sql, damage_history_sql, damaged_ad_sql,
                             fuel_filter, is_abroad, mileage_filter, script_json, trend_line)
 from webapp.services.d1_usage import READS_PER_DAY, rows_read_today
-from webapp.model_catalog import DEFAULT_MODEL_ID, get_selection, model_menu
+from webapp.model_catalog import DEFAULT_MODEL_ID, FAMILIES, get_selection, model_menu
 from webapp.regions import CITY_TO_REGION, REGION_NAMES, resolve_region
 
 bp = Blueprint("dashboard", __name__)
@@ -316,10 +316,15 @@ def _load_showcase():
         conn.close()
 
 
+def _showcase_data():
+    """The showcase's numbers: one stored row, rebuilt once a day (the dashboard and a make's overview)."""
+    return _cached("showcase", lambda: stored("dashboard_showcase", SHOWCASE_TTL_S, _load_showcase))
+
+
 @bp.route("/api/dashboard/showcase")
 def dashboard_showcase():
     """Auto dnia, Garaż modeli, Historie aut, Rzadkości: one stored row, rebuilt once a day."""
-    data = _cached("showcase", lambda: stored("dashboard_showcase", SHOWCASE_TTL_S, _load_showcase))
+    data = _showcase_data()
     return _private_cache(make_response(render_template("_dashboard_showcase.html", s=data)), seconds=600)
 
 
@@ -327,7 +332,7 @@ def dashboard_showcase():
 def dashboard_recent():
     wheres, params, active_filter = _recent_filter(request.args)
     sql = """
-        SELECT v.vin, v.make, v.model, v.variant, v.year, v.power_hp, v.vin_status, v.photo, v.registration_plate,
+        SELECT v.vin, v.make, v.model, v.variant, v.model_id, v.year, v.power_hp, v.vin_status, v.photo, v.registration_plate,
                o.price_pln, o.mileage_km, o.location_city, o.location_region, o.source, o.source_method, o.observed_at, o.source_url,
                """ + car_flags_sql("v") + """
         FROM listing_observations o
@@ -365,8 +370,30 @@ def badges():
 # MODEL ANALYTICS
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _make_overview(make):
+    """/models?make=BMW: the make's models and their generations with the dashboard's market numbers
+    (showcase.garage, stored once a day, so the page reads next to nothing). One analysis of every car
+    of a make would read the whole database and mix an M2's prices with an M8's."""
+    menu = model_menu()
+    group = next((g for g in menu if g["make"] == make), None)
+    if not group:
+        return redirect(url_for("dashboard.model_analytics"))
+    data = _showcase_data()
+    garage = {g["id"]: g for g in data.get("garage", [])}
+    families = []
+    for f in group["families"]:
+        rows = [garage[g["id"]] for g in FAMILIES[f["id"]] if g["id"] in garage]
+        families.append({**f, "rows": rows, "count": sum(r["count"] for r in rows)})
+    return render_template("model_make.html", menu=menu, make=make, asof=data.get("asof"),
+                           families=[f for f in families if f["rows"]],
+                           quiet=[f for f in families if not f["rows"]])
+
+
 @bp.route("/models")
 def model_analytics():
+    make = request.args.get("make")
+    if make and "model" not in request.args:
+        return _make_overview(make)
     conn = get_db()
 
     selected_id = request.args.get("model", DEFAULT_MODEL_ID)

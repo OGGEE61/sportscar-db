@@ -59,38 +59,7 @@
     <span class="badge bg-secondary">Obserwacje rynku</span>
   </div>
 
-  <!-- Make, model, generation: the make from the list (it opens its first model), its models and the
-       model's generations as buttons; a model with several generations opens all of them -->
-  {% set current_make = selected_model.make %}
-  <div class="d-flex flex-wrap gap-2 align-items-center pb-2">
-    <span class="small text-muted me-1">Marka:</span>
-    <select class="form-select form-select-sm shadow-sm" style="max-width: 200px; font-weight: 500;" aria-label="Marka"
-            onchange="window.location.href='/models?model='+this.value">
-      {% for group in menu %}
-      <option value="{{ group.families[0].id }}" {% if group.make == current_make %}selected{% endif %}>{{ group.make }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div class="d-flex flex-wrap gap-2 align-items-center pb-2" role="group" aria-label="Model">
-    <span class="small text-muted me-1">Model:</span>
-    {% for group in menu if group.make == current_make %}
-    {% for f in group.families %}
-    <a href="/models?model={{ f.id }}" title="{{ f.years }}{% if f.gens > 1 %} · {{ f.gens }} {{ 'generacje' if f.gens < 5 else 'generacji' }}{% endif %}"
-       class="btn btn-sm {{ 'btn-primary' if f.id == selected_model.family_id else 'btn-outline-secondary' }}">{{ f.name }}</a>
-    {% endfor %}
-    {% endfor %}
-  </div>
-  {% if selected_model.gens|length > 1 %}
-  <div class="d-flex flex-wrap gap-2 align-items-center" role="group" aria-label="Generacja">
-    <span class="small text-muted me-1">Generacja:</span>
-    <a href="/models?model={{ selected_model.family_id }}"
-       class="btn btn-sm {{ 'btn-primary' if selected_model.is_family else 'btn-outline-secondary' }}">Wszystkie</a>
-    {% for g in selected_model.gens %}
-    <a href="/models?model={{ g.id }}" title="{{ g.name }}"
-       class="btn btn-sm {{ 'btn-primary' if g.id == selected_model.id else 'btn-outline-secondary' }}">{{ g.gen }} <span class="opacity-75">{{ g.years }}</span></a>
-    {% endfor %}
-  </div>
-  {% endif %}
+  {% with current_make=selected_model.make, selected=selected_model %}{% include "_model_picker.html" %}{% endwith %}
 </div>
 
 <!-- Model Header Banner -->
@@ -352,8 +321,9 @@
               </div>
               {% endif %}
               <div class="min-w-0">
-                <a href="/vehicle/{{ v.vin }}" class="fw-semibold text-decoration-none text-dark">{{ v.make }} {{ v.model }}</a>
-                {% if v.variant %}<span class="text-muted small ms-1">{{ v.variant }}</span>{% endif %}
+                {% set name, gen = display_name(v.model_id, v.model, v.variant) %}
+                <a href="/vehicle/{{ v.vin }}" class="fw-semibold text-decoration-none text-dark">{{ v.make }} {{ name }}</a>
+                {% if gen %}<span class="text-muted small ms-1">{{ gen }}</span>{% endif %}
                 {{ vin_block(v, v.vin, link=False) }}
               </div>
             </div>

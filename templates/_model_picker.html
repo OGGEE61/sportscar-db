@@ -1,0 +1,34 @@
+{# /models: the make from the list (it opens the make's overview), its models and the model's
+   generations as buttons; a model with several generations opens all of them.
+   current_make, and selected: the generation or model shown (None on a make's overview) #}
+  <div class="d-flex flex-wrap gap-2 align-items-center pb-2">
+    <span class="small text-muted me-1">Marka:</span>
+    <select class="form-select form-select-sm shadow-sm" style="max-width: 200px; font-weight: 500;" aria-label="Marka"
+            onchange="window.location.href='/models?make='+encodeURIComponent(this.value)">
+      {% for group in menu %}
+      <option value="{{ group.make }}" {% if group.make == current_make %}selected{% endif %}>{{ group.make }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="d-flex flex-wrap gap-2 align-items-center pb-2" role="group" aria-label="Model">
+    <span class="small text-muted me-1">Model:</span>
+    <a href="/models?make={{ current_make|urlencode }}"
+       class="btn btn-sm {{ 'btn-primary' if not selected else 'btn-outline-secondary' }}">Wszystkie</a>
+    {% for group in menu if group.make == current_make %}
+    {% for f in group.families %}
+    <a href="/models?model={{ f.id }}" title="{{ f.years }}{% if f.gens > 1 %} · {{ f.gens }} {{ 'generacje' if f.gens < 5 else 'generacji' }}{% endif %}"
+       class="btn btn-sm {{ 'btn-primary' if selected and f.id == selected.family_id else 'btn-outline-secondary' }}">{{ f.name }}</a>
+    {% endfor %}
+    {% endfor %}
+  </div>
+  {% if selected and selected.gens|length > 1 %}
+  <div class="d-flex flex-wrap gap-2 align-items-center" role="group" aria-label="Generacja">
+    <span class="small text-muted me-1">Generacja:</span>
+    <a href="/models?model={{ selected.family_id }}"
+       class="btn btn-sm {{ 'btn-primary' if selected.is_family else 'btn-outline-secondary' }}">Wszystkie</a>
+    {% for g in selected.gens %}
+    <a href="/models?model={{ g.id }}" title="{{ g.name }}"
+       class="btn btn-sm {{ 'btn-primary' if g.id == selected.id else 'btn-outline-secondary' }}">{{ g.gen }} <span class="opacity-75">{{ g.years }}</span></a>
+    {% endfor %}
+  </div>
+  {% endif %}
