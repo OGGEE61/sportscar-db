@@ -85,7 +85,7 @@ SELECT o.vin, o.source, o.source_listing_id, o.source_url, o.title, o.price_pln,
           AND f.price_pln > 0
         ORDER BY f.observed_at LIMIT 1) AS first_price,
        o.removed_at, v.make, v.model, v.variant, v.year, v.power_hp, v.photo, v.origin_market,
-       p.past_damage, p.import_offer, p.first_owner, p.registered_in_pl, p.equipment, p.ai_equipment,
+       p.past_damage, p.import_offer, p.first_owner, p.registered_in_pl, p.equipment,
        CASE WHEN o.removed_at IS NULL THEN SUBSTR(p.raw_description, 1, {chars}) END AS description,
        """ + damaged_ad_sql("o") + """ AS damaged,
        EXISTS (SELECT 1 FROM condition_reports cr WHERE cr.vin = o.vin AND cr.accident_free = 0) AS damage_history
@@ -151,7 +151,7 @@ def left_out(item):
 
 
 def _text(item):
-    return " ".join(str(item.get(k) or "") for k in ("title", "equipment", "ai_equipment", "description"))
+    return " ".join(str(item.get(k) or "") for k in ("title", "equipment", "description"))
 
 
 def equipment_of(item):

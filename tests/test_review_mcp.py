@@ -165,11 +165,11 @@ class TestDecisions(ReviewMcpCase):
 
     def test_origin_conflicts_are_listed_and_decided(self):
         conn = db.get_db()
-        conn.execute("UPDATE vehicles SET ai_conflict = 1, ai_suggested_market = 'USA', ai_reasoning = 'Carfax' WHERE vin = ?", (KNOWN,))
+        conn.execute("UPDATE vehicles SET origin_hint_market = 'USA', origin_hint = 'tuner satelitarny' WHERE vin = ?", (KNOWN,))
         conn.commit()
         conn.close()
         listed = json.loads(mcp_server.list_origin_conflicts())
-        self.assertEqual([(c["id"], c["vin"], c["ai_suggested_market"]) for c in listed["cars"]], [("1", KNOWN, "USA")])
+        self.assertEqual([(c["id"], c["vin"], c["origin_hint"]["market"]) for c in listed["cars"]], [("1", KNOWN, "USA")])
         self.assertEqual(mcp_server.set_origin_market(KNOWN, "Mars"), "Nieznany rynek")
         self.assertEqual(mcp_server.set_origin_market(KNOWN, "USA"), "Zapisano rynek: USA.")
         self.assertEqual(json.loads(mcp_server.list_origin_conflicts())["conflicts"], 0)

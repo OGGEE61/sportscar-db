@@ -82,7 +82,7 @@ def resolve_market(vin: str, description: str, make: str = None) -> str:
     # STAGE 4: VIN Fallbacks (If description didn't clarify)
     # ---------------------------------------------------------
     if vin:
-        if vin.startswith(("WAU", "TRU", "WP0", "WP1", "WVW", "WPO")):
+        if vin.startswith(("WAU", "WUA", "TRU", "WP0", "WP1", "WVW", "WPO")):
             if "ZZZ" not in vin:
                 return "USA/Kanada"
                 

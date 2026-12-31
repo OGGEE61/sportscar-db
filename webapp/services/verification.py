@@ -105,7 +105,7 @@ def cars_to_check(conn, limit, offset=0):
                          f"AND NOT {cepik_confirmed_sql()}").fetchone()[0]
     cars = conn.execute(f"""
         SELECT v.car_id, v.vin, v.make, v.model, v.variant, v.year, v.registration_plate, v.first_registration_date,
-               v.origin_market, v.ai_suggested_market, v.ai_conflict, v.created_at,
+               v.origin_market, v.created_at,
                v.origin_hint_market, v.origin_hint, v.origin_checked_at
         FROM vehicles v
         WHERE v.data_checked_at IS NULL AND {real_vin_sql('v')}
@@ -185,18 +185,15 @@ NORTH_AMERICA = "('USA', 'USA/Kanada', 'Kanada')"
 
 
 def origin_open_sql(a="v"):
-    """The condition (on alias a) of a car whose origin market waits for a person: Bielik disagrees with
-    the stored one, or the ads list North American equipment (origin_hint_market) while the market is not
-    North American and nobody decided it yet."""
-    return (f"({a}.ai_conflict = 1 OR ({a}.origin_hint_market IS NOT NULL AND {a}.origin_checked_at IS NULL "
-            f"AND COALESCE({a}.origin_market, '') NOT IN {NORTH_AMERICA}))")
+    """The condition (on alias a) of a car whose origin market waits for a person: the ads' equipment
+    or the VIN's format points to North America (origin_hint_market) while the market is not North
+    American and nobody decided it yet."""
+    return (f"({a}.origin_hint_market IS NOT NULL AND {a}.origin_checked_at IS NULL "
+            f"AND COALESCE({a}.origin_market, '') NOT IN {NORTH_AMERICA})")
 
 
-# The same as a set of VINs, through the two partial indexes (an OR would read the whole table)
-ORIGIN_OPEN_VINS = f"""SELECT vin FROM vehicles WHERE ai_conflict = 1 AND {real_vin_sql()}
-                       UNION SELECT ov.vin FROM vehicles ov WHERE ov.origin_hint_market IS NOT NULL
-                         AND ov.origin_checked_at IS NULL AND COALESCE(ov.origin_market, '') NOT IN {NORTH_AMERICA}
-                         AND {real_vin_sql('ov')}"""
+# The same as a set of VINs, through the partial index idx_vehicles_origin_hint
+ORIGIN_OPEN_VINS = f"SELECT ov.vin FROM vehicles ov WHERE {origin_open_sql('ov')} AND {real_vin_sql('ov')}"
 
 # What can be left to check on a car: its label and the SQL listing the VINs it applies to. Each
 # reads through an index (migration 37 for "cepik" and "damage"); "marked" reads damaged_listings.
@@ -329,8 +326,8 @@ def verify_cars(conn, issue="open", q="", page=1, total=None):
     # The page's details, each flag's set narrowed to the page (the VIN condition reaches into the
     # set's query, its index), notes, marks and proposals: all in one D1 round trip
     rows = query_batch(conn, [
-        (f"""SELECT v.vin, v.make, v.model, v.variant, v.year, v.origin_market, v.ai_suggested_market, v.ai_reasoning,
-                   v.ai_conflict, v.origin_hint_market, v.origin_hint, {origin_open_sql("v")} AS has_origin, {car_flags_sql("v")},
+        (f"""SELECT v.vin, v.make, v.model, v.variant, v.year, v.origin_market,
+                   v.origin_hint_market, v.origin_hint, {origin_open_sql("v")} AS has_origin, {car_flags_sql("v")},
                    (SELECT q.id FROM plate_review_queue q WHERE q.vin = v.vin AND q.status = 'pending' ORDER BY q.id DESC LIMIT 1) AS card_id,
                    (SELECT q.crop_path FROM plate_review_queue q WHERE q.vin = v.vin AND q.status = 'pending' ORDER BY q.id DESC LIMIT 1) AS card_crop,
                    (SELECT q.detected_plate FROM plate_review_queue q WHERE q.vin = v.vin AND q.status = 'pending' ORDER BY q.id DESC LIMIT 1) AS card_reading,

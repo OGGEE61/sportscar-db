@@ -177,10 +177,34 @@ def is_north_american_bmw_vin(vin: str, year) -> bool:
     return vin[9] in {_MODEL_YEAR_CODES[(year + d - 1980) % 30] for d in (-1, 0, 1)}
 
 
-# The markets a car's origin is told as, by Bielik (enrich_with_bielik.py) and on the origin review page
-MARKETS = ["Polska", "Europa", "USA", "Kanada", "Japonia", "Szwajcaria", "Zatoka Perska"]
-# What a reviewer can decide: the markets, plus "USA/Kanada" for a North American car whose VIN and
-# ads do not say which of the two (the market resolver stores it too). Not offered to Bielik.
+# Codes of cars built in the USA for North America (a European X3, built there too, has WBA or WBS)
+_US_BMW_WMIS = ("5UX", "5YM")
+# The VW group fills positions 7-9 with ZZZ outside North America
+_VAG_WMIS = ("WAU", "WUA", "TRU", "WP0", "WP1")
+
+
+# Markets whose cars can have a VIN in the North American format: no hint for a car known to be from one
+NA_VIN_FORMAT_MARKETS = ("Zatoka Perska", "Japonia")
+
+
+def north_american_vin(vin: str, year):
+    """Why the VIN is in the North American format, or None. A hint for a person to confirm: Gulf and
+    Japanese BMWs use the format too. Checked on the local copy (2026-12-31): of 599 such cars none is
+    known as Polish or European, 3 are from the Gulf. Mercedes is left out (several markets share its format)."""
+    vin = (vin or "").upper()
+    if len(vin) != 17:
+        return None
+    if vin.startswith(_US_BMW_WMIS):
+        return f"VIN {vin[:3]}: BMW zbudowane w USA na Amerykę Północną"
+    if vin.startswith(_VAG_WMIS) and "ZZZ" not in vin:
+        return "VIN bez „ZZZ”: Audi i Porsche mają taki tylko na Amerykę Północną"
+    if is_north_american_bmw_vin(vin, year):
+        return "VIN z cyfrą kontrolną i kodem rocznika: tak BMW oznacza auta na Amerykę Północną (też Zatokę i Japonię)"
+    return None
+
+
+# What a reviewer can decide a car's origin market to be. "USA/Kanada": a North American car whose
+# VIN and ads do not say which of the two (the market resolver stores it too).
 ORIGIN_CHOICES = ["Polska", "Europa", "USA", "Kanada", "USA/Kanada", "Japonia", "Szwajcaria", "Zatoka Perska"]
 # The origin market a reviewer sets when no market can be told (the Weryfikacja page, the car page)
 ORIGIN_UNKNOWN = "nieznany"

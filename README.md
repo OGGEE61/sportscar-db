@@ -81,6 +81,18 @@ uses the same functions as the pages, on the database `.env` points at. Its writ
 that database, so each change is made only after the user has approved it. Install with
 `pip install -r requirements-mcp.txt`.
 
+### AI models: what stayed and what did not
+
+- **Bielik (removed).** A local Polish LLM used to read the ads and give each car a summary, an
+  equipment list and an origin market. After testing it I decided it makes no sense here. It saw only
+  the seller's text, so it repeated the seller's claims ("bezwypadkowy") as if they were checked, and
+  for 26% of the cars with a North American VIN where it named a market it said Poland or Europe.
+  Origin hints now come from the VIN and the equipment codes, and a person decides.
+- **Gemini (in use).** We started using Gemini to classify interesting paints:
+  [scripts/maintenance/scan_paint.py](scripts/maintenance/scan_paint.py) sends it photos of cars with an
+  unusual colour and gets back the colour, its shade, the finish, the factory paint name and whether the
+  car is wrapped. The dashboard's "Ciekawe kolory" shows the result.
+
 ---
 
 ## Architecture
@@ -130,7 +142,7 @@ Copy `.env.example` to `.env` for local development. On Vercel set these under
 | `CF_ACCOUNT_ID`, `CF_D1_DATABASE_ID`, `CF_API_TOKEN` | Vercel | Cloudflare D1 access (token permission: D1 Edit). |
 | `R2_ENDPOINT_URL`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Vercel | Photo storage. Unset = photos go to `static/photos/`. |
 | `CF_ANALYTICS_TOKEN` | Local, optional (Vercel too) | Cloudflare token with Account Analytics: Read. Locally: `python scripts/maintenance/d1_usage.py` prints D1 usage per day. On Vercel: the dashboard shows a warning bar when the day's reads pass 50% of the limit. |
-| `OLLAMA_URL`, `BIELIK_MODEL` | `enrich_with_bielik.py`, optional | Local LLM that summarises ads. |
+| `GEMINI_API_KEY` | `scripts/maintenance/scan_paint.py`, optional | Reads paint colours from photos. Also needs the R2 variables. |
 
 **Access control.** Every page and `/api/*` route needs a login, except the endpoints the scrapers
 call (`TOKEN_API_PATHS` in `webapp/blueprints/auth.py`), which take `API_TOKEN` instead.

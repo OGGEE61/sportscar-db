@@ -24,7 +24,7 @@ def seen(days_ago=0):
 
 def ad(vin="V1", model="Seria 3", variant="M340i G20", year=2020, power=374, price=200000, km=60000, **extra):
     return dict({"vin": vin, "make": "BMW", "model": model, "observed_at": seen(), "removed_at": None, "variant": variant, "year": year, "power_hp": power, "price_pln": price,
-                 "mileage_km": km, "listed_at": "2026-12-20 10:00:00", "title": "", "equipment": "", "ai_equipment": "",
+                 "mileage_km": km, "listed_at": "2026-12-20 10:00:00", "title": "", "equipment": "",
                  "description": "", "damaged": 0, "damage_history": 0, "past_damage": None, "import_offer": 0,
                  "origin_market": None, "first_owner": None}, **extra)
 

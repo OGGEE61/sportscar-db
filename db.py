@@ -916,7 +916,8 @@ def init_db():
                            f"AND source = ? AND source_listing_id IN ({','.join('?' for _ in chunk)})", (source, *chunk))
         db.execute("INSERT INTO schema_migrations(version,name) VALUES(26,'import_offers')")
 
-    # Migration v27: Bielik's analysis per car (enrich_with_bielik.py), made from all its ads at once,
+    # Migration v27: Bielik's analysis per car (a local LLM, since removed: the ai_* columns are no longer
+    # read or written), made from all its ads at once,
     # so a car seen on several portals gets one summary instead of only its newest ad's. Same fields
     # as pending_listings' per-ad analysis, plus how many ads it was made from.
     v_cols = {r[1] for r in db.execute("PRAGMA table_info(vehicles)").fetchall()}

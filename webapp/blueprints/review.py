@@ -56,7 +56,7 @@ def review_queue():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# ORIGIN REVIEW: cars whose stored origin market and Bielik's disagree
+# ORIGIN REVIEW: cars whose equipment or VIN points to another origin market than the stored one
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -66,14 +66,14 @@ def _origin_conflict_count(conn):
 
 
 def origin_conflicts(conn):
-    """The cars where Bielik and the stored origin market disagree, by make and model, and each car's
+    """The cars whose origin market waits for a decision (verification.origin_open_sql), by make and model, and each car's
     live ads (pending or approved, newest first). Also used by the review MCP server (scripts/review_mcp.py)."""
-    # Both queries read only the flagged cars through idx_vehicles_ai_conflict and idx_pending_vin.
+    # Both queries read only the flagged cars through idx_vehicles_origin_hint and idx_pending_vin.
     # Sorting and the status filter are done here: in SQL the planner takes the make/model and
     # status indexes instead, which read the whole tables.
     cars = sorted(conn.execute(f"""
-        SELECT car_id, vin, make, model, variant, year, origin_market, ai_suggested_market, ai_reasoning, ai_ad_count,
-               ai_conflict, origin_hint_market, origin_hint
+        SELECT car_id, vin, make, model, variant, year, origin_market,
+               origin_hint_market, origin_hint
         FROM vehicles WHERE vin IN ({verification.ORIGIN_OPEN_VINS})
     """).fetchall(), key=lambda c: (c["make"] or "", c["model"] or "", c["vin"]))
     ads = {}
@@ -90,9 +90,8 @@ def origin_conflicts(conn):
 
 def decide_origin(conn, vin, market):
     """Store the car's origin market as decided: one of ORIGIN_CHOICES, the stored one, or "nieznany". It is
-    kept from then on: scraping does not overwrite it and Bielik does not flag the car again. Agreeing
-    with Bielik also takes his interior colour, held back over the conflict. Returns an error message
-    and HTTP status, or (None, 200)."""
+    kept from then on: scraping does not overwrite it and the car is not flagged again. Returns an
+    error message and HTTP status, or (None, 200)."""
     car = conn.execute("SELECT origin_market FROM vehicles WHERE vin = ?", (vin,)).fetchone()
     if not car:
         return "Nie znaleziono auta", 404
@@ -101,10 +100,9 @@ def decide_origin(conn, vin, market):
     chosen = None if market == ORIGIN_UNKNOWN else market
     conn.execute("""
         UPDATE vehicles
-        SET origin_market = ?, origin_checked_at = CURRENT_TIMESTAMP, ai_conflict = 0, updated_at = CURRENT_TIMESTAMP,
-            color_int = CASE WHEN ? = ai_suggested_market THEN COALESCE(color_int, ai_interior_color) ELSE color_int END
+        SET origin_market = ?, origin_checked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
         WHERE vin = ?
-    """, (chosen, chosen, vin))
+    """, (chosen, vin))
     conn.commit()
     return None, 200
 
@@ -231,13 +229,7 @@ def review_detail(pid):
         return "Nie znaleziono ogłoszenia", 404
     photos = json.loads(listing["photos"]) if listing["photos"] else []
     equipment = json.loads(listing["equipment"]) if listing["equipment"] else []
-    ai_equipment = []
-    if listing["ai_equipment"]:
-        try:
-            ai_equipment = json.loads(listing["ai_equipment"]) if isinstance(listing["ai_equipment"], str) else listing["ai_equipment"]
-        except Exception:
-            ai_equipment = []
-    return render_template("review_detail.html", listing=listing, photos=photos, equipment=equipment, ai_equipment=ai_equipment)
+    return render_template("review_detail.html", listing=listing, photos=photos, equipment=equipment)
 
 
 @bp.route("/review/<int:pid>/approve", methods=["POST"])
