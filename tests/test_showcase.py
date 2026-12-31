@@ -20,7 +20,7 @@ NOW = datetime(2026, 12, 20)
 
 # vin, car id, origin, ad price, mileage, description
 CARS = [
-    ("WBSCLEAN000000001", 1, None, 300000, 20000, "BMW M4 CSL, lakier Frozen Brilliant White"),
+    ("WBSCLEAN000000001", 1, None, 600000, 20000, "BMW M4 CSL, lakier Frozen Brilliant White"),
     ("WBSDAMAGED0000002", 2, None, 250000, 10000, "BMW M4 CSL"),
     ("WBSUSA00000000003", 3, "USA", 250000, 10000, "BMW M4 CSL"),
     ("WBSLEMON000000004", 4, None, 250000, 10000, "BMW M4 CSL"),
@@ -74,6 +74,11 @@ class TestShowcase(unittest.TestCase):
         why = [w["text"] for w in s["car_of_day"]["why"]]
         self.assertIn("M4 CSL", why)
         self.assertIn("Lakier mat", why)
+
+    def test_rare_ads_are_the_pearls_priced_like_one(self):
+        # Cars 2-4 name the CSL too, but at 250 000 zł (the model's median) they are not one
+        rare = self.build()["rare"]
+        self.assertEqual([a["car_id"] for a in rare], [1])
 
     def test_a_car_back_on_the_market_is_a_story(self):
         s = self.build()
