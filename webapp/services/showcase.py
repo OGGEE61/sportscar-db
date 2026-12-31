@@ -56,6 +56,9 @@ COLOR_HEX = {"zielony": "#2f7d4a", "fioletowy": "#6d3fa0", "pomarańczowy": "#ea
              "złoty": "#c8a24a", "brązowy": "#6f4a2f", "beżowy": "#d6c3a0", "bordowy": "#7a1f2b",
              "błękitny": "#5aaee0", "różowy": "#e56b9f"}
 MIN_PAINT_CONFIDENCE = 0.7
+# Ex-army cars (a G-Class in matte olive or camouflage) are not the colours this section is for.
+MILITARY_SHADE = re.compile(r"wojsk|moro|kamufla|maskuj|militar", re.IGNORECASE)
+G_CLASS = {"g_w460", "g_w461", "g_w463", "g55_w463"}
 COLOR_CARDS = 12
 
 # One row per ad: when it was first and last seen, when it disappeared (NULL while any sighting is
@@ -233,9 +236,12 @@ def _ad_card(a):
 
 
 def _paint(v):
-    """The car's body paint for Ciekawe kolory, or None when it is an everyday colour or uncertain."""
+    """The car's body paint for Ciekawe kolory, or None when it is an everyday colour, uncertain or an
+    army one."""
     if (v.get("paint_color") not in COLOR_HEX or v.get("paint_wrap")
-            or (v.get("paint_confidence") or 0) < MIN_PAINT_CONFIDENCE):
+            or (v.get("paint_confidence") or 0) < MIN_PAINT_CONFIDENCE
+            or MILITARY_SHADE.search(v.get("paint_shade") or "")
+            or (v.get("model_id") in G_CLASS and v["paint_color"] == "zielony" and v.get("paint_finish") == "mat")):
         return None
     name, finish = v.get("paint_name"), v.get("paint_finish")
     label = name or v["paint_color"]

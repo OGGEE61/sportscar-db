@@ -106,6 +106,15 @@ class TestShowcase(unittest.TestCase):
         self.assertEqual(s["colors"][0]["paint"]["name"], "Isle of Man Green")
         self.assertEqual([(l["color"], l["count"]) for l in s["color_legend"]], [("zielony", 1)])
 
+    def test_army_g_class_is_not_an_interesting_colour(self):
+        paint = {"paint_color": "zielony", "paint_wrap": 0, "paint_confidence": 0.9, "paint_finish": "mat"}
+        self.assertIsNone(showcase._paint({**paint, "model_id": "g_w460", "paint_shade": "oliwkowy mat"}))
+        self.assertIsNone(showcase._paint({**paint, "model_id": "g_w463", "paint_finish": "solid",
+                                           "paint_shade": "wojskowe moro (kamuflaż)"}))
+        # A factory green G-Class stays
+        self.assertIsNotNone(showcase._paint({**paint, "model_id": "g_w463", "paint_finish": "solid",
+                                              "paint_name": "Alien Green", "paint_shade": "neonowy zielony"}))
+
     def test_section_renders(self):
         app.config["TESTING"] = True
         with mock.patch.dict(os.environ):
