@@ -118,11 +118,13 @@ class TestCards(ReviewMcpCase):
 
 class TestCepik(ReviewMcpCase):
     def test_a_confirmed_lookup_approves_the_card(self):
+        mcp_server.add_review_note(KNOWN, "plate", "CEPiK: brak wyniku")
         patch, client = self.cepik(report(KNOWN))
         with patch:
             answer = json.loads(mcp_server.check_plate_in_cepik(self.known_car, "kr 7vg22", "2018-05-10"))
         client.fetch_vehicle_data.assert_called_once_with(KNOWN, "KR7VG22", "2018-05-10")
         self.assertEqual(answer["report"]["total_owners"], 2)
+        self.assertEqual([n["note"] for n in answer["open_notes"]], ["CEPiK: brak wyniku"])   # listed, not closed
         self.assertEqual(self.card(self.known), ("approved", "KR7VG22", "KR7VG22"))
 
     def test_a_miss_is_remembered_and_not_asked_again(self):

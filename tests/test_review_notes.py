@@ -1,5 +1,6 @@
 """Review notes on cars a review left uncertain (shown on /verify and the car's page), added through the
 review MCP server and ticked off on the page."""
+import json
 import os
 import sys
 import unittest
@@ -105,6 +106,20 @@ class TestReviewNotes(unittest.TestCase):
         self.assertEqual(self.client.post(f"/review/notes/{note_id}", data={"resolved": "0"}).status_code, 409)
         res = self.client.post("/review/notes/999", data={"resolved": "1"})
         self.assertEqual((res.status_code, res.get_data(as_text=True)), (409, "Nie ma takiej notatki."))
+
+    def test_the_mcp_server_shows_a_cars_open_notes_and_closes_only_the_one_named(self):
+        mcp_server.add_review_note(CAR, "plate", "SK1K663, CEPiK: brak", AD)
+        mcp_server.add_review_note(CAR, "origin", "Kraj importu nieznany")
+        mcp_server.add_review_note(OTHER, "plate", "Inne auto")
+        shown = json.loads(mcp_server.show_car(CAR, photos=0)[0])["open_notes"]
+        self.assertEqual([(n["topic"], n["note"], n["ad_url"]) for n in shown],
+                         [("plate", "SK1K663, CEPiK: brak", AD), ("origin", "Kraj importu nieznany", None)])
+
+        self.assertIn("SK1K663", mcp_server.resolve_review_note(f"#{self.car_id}", "plate"))
+        self.assertEqual({(n["vin"], n["topic"]) for n in self.notes()}, {(CAR, "origin"), (OTHER, "plate")})
+        self.assertEqual([n["note"] for n in self.notes(resolved=True)], ["SK1K663, CEPiK: brak"])
+        self.assertIn("nie ma otwartej notatki", mcp_server.resolve_review_note(CAR, "plate"))
+        self.assertIn("Nie ma auta", mcp_server.resolve_review_note("#999999", "plate"))
 
     def test_list_review_notes_names_the_car_by_its_id(self):
         mcp_server.add_review_note(OTHER, "date", "Tylko „luty 2020”")
