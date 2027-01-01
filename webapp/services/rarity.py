@@ -1,4 +1,5 @@
-"""Rarity tags read from an ad: limited and special editions, individual paints, special interiors
+"""Rarity tags read from an ad: limited and special editions, a rare past (a full restoration, an army
+car), individual paints, special interiors
 (the dashboard's "Rzadkości" and the points of "Auto dnia").
 
 Each rule: (kind, label, regex, makes or None). Labels are Polish (UI). The text is the ad's title,
@@ -13,7 +14,7 @@ import re
 
 _TAGS = re.compile(r"<[^>]+>")
 
-EDITION, PAINT, INTERIOR = "edycja", "lakier", "wnętrze"
+EDITION, HISTORY, PAINT, INTERIOR = "edycja", "historia", "lakier", "wnętrze"
 
 RULES = [
     # ── Limited and special editions ────────────────────────────────────────────────────────────
@@ -29,6 +30,11 @@ RULES = [
     (EDITION, "Audi edycja limitowana", r"\bdecennium\b|nogaro\s*edition|carbon\s*edition|\bedition\s*one\b|\bgt\s*spyder\b|\br8\s*gt\b|\brs\s*6\s*gt\b|\bvorsprung\b(?=.{0,30}\bedition)", ("Audi",)),
     (EDITION, "GR Yaris edycja limitowana", r"\bmorizo\b|\bogier\b|rovanper\w*|\bkazuya\b|sebastien\s*ogier", ("Toyota",)),
     (EDITION, "Limitowana", r"\blimit\w*\s+(?:edycj|seri|edition)|\blimited\s+edition|edycj\w*\s+limit|\bnr\.?\s*\d{1,4}\s*/\s*\d{2,4}\b|\b\d{1,4}\s*(?:z|/|of)\s*\d{2,4}\s*(?:egzemplarz|sztuk|wyprodukowan|limited|made)", None),
+
+    # ── A rare past ─────────────────────────────────────────────────────────────────────────────
+    # The whole car restored: not "felgi po renowacji", "renowacja wnętrza" or "do odrestaurowania"
+    (HISTORY, "Pełna renowacja", r"\bpo\s+(?:pełnej|kompletnej|całkowitej)\s+(?:renowacji|odbudowie|restauracji)\b(?!\s+(?:wnętrz|tapicer|silnik|skrzyn|felg|lakier|zawiesz))|(?<!nie )(?<!nie jest )\b(?:idealnie|pięknie|starannie|całkowicie|kompletnie|w\s+pełni)\s+odrestaurowan[ya]\b|\brozebran[ya]\s+do\s+(?:każdej|ostatniej|najmniejszej)\s+śrub", None),
+    (HISTORY, "Po wojsku", r"\bzasob\w+\s+mon\b|\bz\s+demobilu\b|\bbundeswehr|\b(?:z|ze)\s+(?:\w+\s+)?armii\b|\bkupion\w+\s+(?:od|z)\s+wojska\b|\bwojskow\w+\s+książk\w+\s+serwisow", None),
 
     # ── Individual paints ───────────────────────────────────────────────────────────────────────
     (PAINT, "BMW Individual", r"(?:lakier\w*|kolor\w*|paint)\W{1,15}(?:z\s+palety\s+)?(?:bmw\s+)?individual|individual\s+(?:lakier|kolor|paint|colou?r)|\bindividual\s+(?!shadow|lights|high|headliner|line|tapicer|skór|leather|interior|wnętrz|dywanik|piano|klav|fineline|listw)(?:[a-zé]+\s+){0,2}(?:metallic|matt|grey|gray|green|blue|blau|grün|grau|red|rot|orange|yellow|gelb|violet|purple|white|weiss|black|schwarz|bronze|gold|silver)\b", ("BMW", "Alpina")),
@@ -46,13 +52,13 @@ RULES = [
     (INTERIOR, "Wnętrze designo / Exclusive", r"designo\s+(?:skór|leather|wnętrz|interior|nappa)|exclusive\s+(?:leather|interior|wnętrz)|leather\s*to\s*sample|exclusive\s*manufaktur\s+(?:wnętrz|interior)|\bnappa\s+exclusive", None),
     (INTERIOR, "Manual", r"manual\w*\s+skrzyni|skrzyni\w*\s+manual|\bmanual\b|\bmanualn\w+|6-?\s*bieg\w*\s+manual|\bm6\b(?=.*skrzyn)", None),
 ]
-# The pearls: editions made in small numbers and paints made to order. The dashboard's "Rzadkości"
+# The pearls: editions made in small numbers, cars with a rare past and paints made to order. The dashboard's "Rzadkości"
 # lists only ads with one of these; the other tags (options like Merino leather, carbon seats, a
 # manual, standard M colours) only add points to "Auto dnia".
 PEARLS = {"M4 CSL", "CS", "M4 GTS", "Edycja jubileuszowa M", "Edycja specjalna BMW", "AMG Black Series",
           "AMG edycja limitowana", "Porsche RS", "Porsche Heritage / Exclusive", "Audi edycja limitowana",
           "GR Yaris edycja limitowana", "Limitowana", "BMW Individual", "Paint to Sample", "Lakier Manufaktur",
-          "Audi exclusive"}
+          "Audi exclusive", "Pełna renowacja", "Po wojsku"}
 # A real halo edition costs far more than the model's usual ad: one priced below this multiple of the
 # model's median is a regular car whose ad names the edition ("M2 CS" G87 for 123 000 zł)
 HALO_MIN_PRICE = {"AMG Black Series": 2.5, "CS": 1.3, "M4 CSL": 1.3, "M4 GTS": 1.3, "Porsche RS": 1.3}

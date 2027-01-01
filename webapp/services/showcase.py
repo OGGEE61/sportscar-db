@@ -11,7 +11,8 @@ sightings.
 - Garaż modeli: per model, the active ads, their median price, a 12-week trend of the median, how
   many days an ad usually stays up, the share of North American imports and of damaged cars.
 - Historie aut: cars that came back to the market after a break, chapter by chapter.
-- Rzadkości: active ads with a pearl (rarity.PEARLS): a limited edition or a paint made to order.
+- Rzadkości: active ads with a pearl (rarity.PEARLS): a limited edition, a full restoration, an army car or
+  a paint made to order.
 - Ciekawe kolory: active ads whose car has an unusual body colour (green, purple, orange, brown...)
   as its photo shows it (vehicles.paint_*, read by scripts/maintenance/scan_paint.py), whatever the
   price; each colour in turn, the rarest first.
@@ -27,6 +28,7 @@ from webapp.model_catalog import STANDARD_MODELS
 from webapp.services.rarity import (
     EDITION,
     HALO_MIN_PRICE,
+    HISTORY,
     PAINT,
     PEARLS,
     ad_text,
@@ -45,7 +47,7 @@ MIN_STORY_DAYS = 60
 MAX_STORY_SPREAD = 1.6      # a story whose prices differ more than this has a mistyped price
 PICK_POOL = 20              # the selection: the ads with the most points; each page view shows a few of them
 PICKS_SHOWN = 5
-PEARL_POINTS = {EDITION: 3, PAINT: 2}   # Auto dnia: a pearl (rarity.PEARLS) by its kind
+PEARL_POINTS = {EDITION: 3, HISTORY: 3, PAINT: 2}   # Auto dnia: a pearl (rarity.PEARLS) by its kind
 OPTION_POINTS = 1                       # any other tag (Merino, carbon seats, a standard M colour)
 MANUAL_POINTS = 2
 ACTIVE_PAGE = 300           # active ads read per query (their descriptions are long)

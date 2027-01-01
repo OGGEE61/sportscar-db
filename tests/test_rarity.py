@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from webapp.services.rarity import EDITION, INTERIOR, PAINT, PEARLS, RULES, ad_text, rarities
+from webapp.services.rarity import EDITION, HISTORY, INTERIOR, PAINT, PEARLS, RULES, ad_text, rarities
 
 
 def labels(make, text, transmission=None):
@@ -49,6 +49,24 @@ class TestTagged(unittest.TestCase):
     def test_quote_shows_where_it_was_read(self):
         (_, _, quote), = rarities("BMW", ad_text("Auto w kolorze Sao Paulo Yellow, stan idealny", ""))
         self.assertIn("sao paulo yellow", quote)
+
+
+class TestHistory(unittest.TestCase):
+    def labels(self, text):
+        return {lab for kind, lab, _ in rarities("Mercedes-Benz", ad_text("", text)) if kind == HISTORY}
+
+    def test_an_army_car_restored_to_the_last_screw(self):
+        self.assertEqual(self.labels("Mercedes pochodzi z zasobów MON, jest idealnie odrestaurowany, rozebrany do każdej śrubki"),
+                         {"Pełna renowacja", "Po wojsku"})
+        self.assertEqual(self.labels("G230 po kompletnej odbudowie"), {"Pełna renowacja"})
+        self.assertEqual(self.labels("kupiony z armii austriackiej"), {"Po wojsku"})
+        self.assertLessEqual({"Pełna renowacja", "Po wojsku"}, PEARLS)
+
+    def test_restored_parts_and_projects_are_not_a_restored_car(self):
+        for text in ("Alufelgi po renowacji, nowe opony", "Auto do odrestaurowania albo na części", "M3 przeszło pełną renowację wnętrza",
+                     "po kompletnej renowacji wnętrza", "Nie jest idealnie odrestaurowany, normalne ślady użytkowania",
+                     "nie jest to wersja wojskowa", "baza dla klasycznego wojskowego Mercedesa G"):
+            self.assertEqual(self.labels(text), set(), text)
 
 
 class TestNotTagged(unittest.TestCase):
