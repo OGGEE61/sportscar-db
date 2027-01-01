@@ -1216,6 +1216,10 @@ def init_db():
             created_at  TEXT NOT NULL DEFAULT (datetime('now'))
         )
     """)
+    # The cars CEPiK saw first registered in Poland, none abroad (origin_proposals.CARS_SQL)
+    db.execute("""CREATE INDEX IF NOT EXISTS idx_cepik_new_in_poland ON cepik_reports(vin)
+                  WHERE events_json LIKE '%"pierwsza-rejestracja-w-polsce"%'
+                    AND events_json NOT LIKE '%"pierwsza-rejestracja"%'""")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(48,'origin_verdicts')")
 
     db.commit()

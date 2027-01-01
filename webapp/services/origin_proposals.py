@@ -18,15 +18,18 @@ KINDS = {"both": "CEPiK i ogłoszenie", "cepik": "Tylko CEPiK", "check": "Sprzec
 # Event types as stored in cepik_reports.events_json
 _ABROAD, _IN_POLAND = "pierwsza-rejestracja", "pierwsza-rejestracja-w-polsce"
 
-# The cars of the tab: new in Poland by CEPiK with the market undecided, or registered abroad while the
-# ad's "salon Polska" is stored and undecided; not answered yet. Reads cepik_reports whole (about 1,000
-# rows on 2027-01-01) and its cars; CROSS JOIN keeps SQLite from going through all vehicles instead.
+# The cars of the tab, not answered yet: new in Poland by CEPiK with the market undecided (through the
+# partial index idx_cepik_new_in_poland: its condition is repeated here word for word, or SQLite reads the
+# whole table), and registered abroad while the ad's "salon Polska" is stored and undecided (through
+# idx_vehicles_unchecked_import). CROSS JOIN keeps that order.
+_OPEN = "ov.data_checked_at IS NULL AND NOT EXISTS (SELECT 1 FROM origin_verdicts ve WHERE ve.vin = ov.vin)"
 CARS_SQL = f"""SELECT r.vin FROM cepik_reports r CROSS JOIN vehicles ov ON ov.vin = r.vin
-               WHERE ov.data_checked_at IS NULL
-                 AND NOT EXISTS (SELECT 1 FROM origin_verdicts ve WHERE ve.vin = r.vin)
-                 AND CASE WHEN r.events_json LIKE '%"{_ABROAD}"%'
-                          THEN ov.imported_from = '{NOT_IMPORTED}' AND ov.imported_from_checked_at IS NULL
-                          ELSE r.events_json LIKE '%"{_IN_POLAND}"%' AND ov.origin_checked_at IS NULL END"""
+               WHERE r.events_json LIKE '%"{_IN_POLAND}"%' AND r.events_json NOT LIKE '%"{_ABROAD}"%'
+                 AND ov.origin_checked_at IS NULL AND {_OPEN}
+               UNION
+               SELECT ov.vin FROM vehicles ov CROSS JOIN cepik_reports r ON r.vin = ov.vin
+               WHERE ov.imported_from = '{NOT_IMPORTED}' AND ov.imported_from_checked_at IS NULL AND {_OPEN}
+                 AND r.events_json LIKE '%"{_ABROAD}"%'"""
 
 
 def queries(vins):
