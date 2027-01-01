@@ -304,7 +304,10 @@ _DAMAGE_OFFER = re.compile(
     r"(?:auto|samoch[oó]d)\s+z\s+(?:lekk|mał|drobn|niewielk)\w*\s+szkod|"
     r"sprowadzon\w*,\s*uszkodzon|wizualnie\s+po\s+(?:obcier|stłucz|kolizj)|"
     r"uszkodzenia\s+to\s+(?:podwozie|przód|tył|bok)|"
-    r"(?:przód|tył|bok|zderzak)\s+do\s+(?:\w+\s+)?(?:poprawki|naprawy)")
+    r"(?:przód|tył|bok|zderzak)\s+do\s+(?:\w+\s+)?(?:poprawki|naprawy)|"
+    r"w\s+trakcie\s+(?:odbudowy|naprawy|remontu)|(?:przód|tył|bok)\s+(?:jest\s+)?rozebran")
+# Work still going on: not history, though the words are those of a repair
+_ONGOING = re.compile(r"do naprawy|w\s+trakcie\s+(?:odbudowy|naprawy|remontu)")
 # The same sentence says the damage is in the past or was repaired
 _DAMAGE_PAST = re.compile(
     r"napraw(?:i|ion|a\b|ie\b|ą\b)|wymieni|odbudow|usunięt|zrobion|miał\w*\s|był\w*\s|został\w*\s|"
@@ -330,7 +333,7 @@ def damage_in_text(title, description):
         # The past tense counts only near the match: a long sentence without stops ("…uszkodzony jak
         # na zdjęciach … w carfax wcześniej nic nie było") is not history because of a far-off "było"
         near = sentence[max(0, m.start() - 80):m.end() + 80]
-        if re.search(_NOT_DAMAGED + r"uszkodz", sentence) or _DAMAGE_PAST.search(near.replace("do naprawy", "")):
+        if re.search(_NOT_DAMAGED + r"uszkodz", sentence) or _DAMAGE_PAST.search(_ONGOING.sub("", near)):
             continue
         return sentence[max(0, m.start() - 40):m.end() + 60].strip()
     return None

@@ -49,6 +49,10 @@ class TestDamageInText(unittest.TestCase):
             ("BMW M4", "Sprowadzony z Kanady Pali i jeździ Wersja bardzo bogato wyposażona: Samochód uszkodzony jak na "
                        "zdjęciach Cena po wszystkich opłatach łącznie z akcyzą Vin i carfax wyślę na życzenie ( w carfax "
                        "pierwsza szkoda wcześniej nic nie było )"),
+            # Missed until 2027-01-01: a rebuild still going on
+            ("Porsche 987 Cayman 3.4 S Design Edition 1",
+             "Stan: auto jest w trakcie odbudowy przodu. Przód jest rozebrany, ale podłużnice są proste."),
+            ("BMW M4", "Samochód w trakcie naprawy blacharskiej, części w komplecie."),
         ]:
             self.assertIsNotNone(damage_in_text(title, text), text or title)
 
@@ -73,6 +77,7 @@ class TestDamageInText(unittest.TestCase):
             ("BMW M340i", "Samochód miał jedną szkodę parkingową. Zarysowane zostały lewe przednie i tylne drzwi."),
             ("Porsche 718", "KUP AUTO NAWET DO 40% TANIEJ NIŻ W EUROPIE! Samochód dostępny do importu od dealera w Korei."),
             ("Audi RS Q3", "Zamek centralny z pilotem Zestaw do naprawy przebitej opony Śruby antykradzieżowe."),
+            ("BMW M3", "Auto po kompletnej odbudowie w 2020, przód był rozebrany do gołej blachy."),
         ]:
             self.assertIsNone(damage_in_text(title, text), text or title)
 
