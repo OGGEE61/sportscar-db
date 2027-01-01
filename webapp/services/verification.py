@@ -98,18 +98,34 @@ def cepik_confirmed_sql(a="v"):
     return f"EXISTS (SELECT 1 FROM cepik_reports cr WHERE cr.vin = {a}.vin AND cr.fetched_at >= COALESCE({a}.last_ad_at, ''))"
 
 
+NORTH_AMERICA = "('USA', 'USA/Kanada', 'Kanada')"
+
+
+def worth_checking_sql(a="v"):
+    """The condition (on alias a) leaving out a car that is still at an auction in North America: its
+    newest ad is a broker's import offer and nothing ties it to Poland (no plate, plate card or CEPiK
+    report). Its market is known, CEPiK cannot know it and it is presumed damaged, so there is nothing
+    to check. It comes back by itself with an ordinary ad, a plate or a report."""
+    return (f"""COALESCE(COALESCE({a}.registration_plate, '') = ''
+                AND ({a}.origin_market IN {NORTH_AMERICA} OR {a}.imported_from IN {NORTH_AMERICA})
+                AND (SELECT ap.import_offer FROM pending_listings ap WHERE ap.vin = {a}.vin AND ap.status = 'approved'
+                     ORDER BY ap.id DESC LIMIT 1) = 1
+                AND NOT EXISTS (SELECT 1 FROM cepik_reports ar WHERE ar.vin = {a}.vin)
+                AND NOT EXISTS (SELECT 1 FROM plate_review_queue aq WHERE aq.vin = {a}.vin AND aq.status = 'pending'), 0) = 0""")
+
+
 def cars_to_check(conn, limit, offset=0):
     """Cars with an approved ad whose data nobody has checked yet and no CEPiK report confirms, newest
     first, and how many there are. Both read through idx_vehicles_unchecked (plus a report lookup a car),
     so a page costs about `limit` rows plus the count."""
-    total = conn.execute(f"SELECT COUNT(*) FROM vehicles v WHERE v.data_checked_at IS NULL AND {real_vin_sql('v')} "
+    total = conn.execute(f"SELECT COUNT(*) FROM vehicles v WHERE v.data_checked_at IS NULL AND {real_vin_sql('v')} AND {worth_checking_sql('v')} "
                          f"AND NOT {cepik_confirmed_sql()}").fetchone()[0]
     cars = conn.execute(f"""
         SELECT v.car_id, v.vin, v.make, v.model, v.variant, v.year, v.registration_plate, v.first_registration_date,
                v.origin_market, v.created_at,
                v.origin_hint_market, v.origin_hint, v.origin_checked_at
         FROM vehicles v
-        WHERE v.data_checked_at IS NULL AND {real_vin_sql('v')}
+        WHERE v.data_checked_at IS NULL AND {real_vin_sql('v')} AND {worth_checking_sql('v')}
           AND NOT {cepik_confirmed_sql()}
           AND EXISTS (SELECT 1 FROM pending_listings p WHERE p.vin = v.vin AND p.status = 'approved')
         ORDER BY v.created_at DESC
@@ -182,9 +198,6 @@ def set_note_resolved(conn, note_id, resolved):
 
 # ── Weryfikacja (/verify): every car with something left to check, one row per car ──
 
-NORTH_AMERICA = "('USA', 'USA/Kanada', 'Kanada')"
-
-
 def origin_open_sql(a="v"):
     """The condition (on alias a) of a car whose origin market waits for a person: the ads' equipment
     or the VIN's format points to North America (origin_hint_market) while the market is not North
@@ -200,37 +213,37 @@ ORIGIN_OPEN_VINS = f"SELECT ov.vin FROM vehicles ov WHERE {origin_open_sql('ov')
 # reads through an index (migration 37 for "cepik" and "damage"); "marked" reads damaged_listings.
 VERIFY_ISSUES = {
     "plate": ("Tablica", "SELECT vin FROM plate_review_queue WHERE status = 'pending'"),
-    "cepik": ("CEPiK nie zna", """SELECT l.vin FROM cepik_sync_log l JOIN vehicles cv ON cv.vin = l.vin
-                                  WHERE l.status = 'not_found' AND cv.data_checked_at IS NULL
+    "cepik": ("CEPiK nie zna", f"""SELECT l.vin FROM cepik_sync_log l JOIN vehicles cv ON cv.vin = l.vin
+                                  WHERE l.status = 'not_found' AND cv.data_checked_at IS NULL AND {worth_checking_sql('cv')}
                                     AND NOT EXISTS (SELECT 1 FROM cepik_reports r WHERE r.vin = l.vin)"""),
     "origin": ("Rynek", ORIGIN_OPEN_VINS),
     "notes": ("Notatki", "SELECT vin FROM review_notes WHERE resolved_at IS NULL"),
     # Built for North America or brought from there; a UNION keeps each half on its partial index
     "damage": ("Z Ameryki, bez szkody", f"""SELECT dv.vin FROM vehicles dv
-                                            WHERE dv.origin_market IN {NORTH_AMERICA} AND dv.data_checked_at IS NULL
+                                            WHERE dv.origin_market IN {NORTH_AMERICA} AND dv.data_checked_at IS NULL AND {worth_checking_sql('dv')}
                                               AND NOT EXISTS (SELECT 1 FROM condition_reports cr
                                                               WHERE cr.vin = dv.vin AND cr.accident_free = 0)
                                             UNION
                                             SELECT iv.vin FROM vehicles iv
-                                            WHERE iv.imported_from IN {NORTH_AMERICA} AND iv.data_checked_at IS NULL
+                                            WHERE iv.imported_from IN {NORTH_AMERICA} AND iv.data_checked_at IS NULL AND {worth_checking_sql('iv')}
                                               AND NOT EXISTS (SELECT 1 FROM condition_reports cr
                                                               WHERE cr.vin = iv.vin AND cr.accident_free = 0)"""),
     # Marked damaged (by the portal or the ad's text) and not dismissed, yet no damage history entry:
     # the mark is automatic, the history is written by a person (or the review MCP) from what the ad says.
     # Through pending_listings' unique (source, source_listing_id): one row per mark.
-    "marked": ("Szkoda w ogłoszeniu, bez wpisu", """SELECT mp.vin FROM damaged_listings md
+    "marked": ("Szkoda w ogłoszeniu, bez wpisu", f"""SELECT mp.vin FROM damaged_listings md
                                                   JOIN pending_listings mp ON mp.source = md.source
                                                    AND mp.source_listing_id = md.source_listing_id
                                                   JOIN vehicles mv ON mv.vin = mp.vin
-                                                  WHERE md.dismissed = 0 AND mv.data_checked_at IS NULL
+                                                  WHERE md.dismissed = 0 AND mv.data_checked_at IS NULL AND {worth_checking_sql('mv')}
                                                     AND NOT EXISTS (SELECT 1 FROM condition_reports cr
                                                                     WHERE cr.vin = mp.vin AND cr.accident_free = 0)"""),
     # The ad says the car was damaged before (and repaired): a damage history entry proposed from its
     # words, added or dismissed in the row (decide_past_damage). Through idx_pending_past_damage.
-    "past": ("Szkoda z przeszłości w ogłoszeniu", """SELECT pp.vin FROM pending_listings pp
+    "past": ("Szkoda z przeszłości w ogłoszeniu", f"""SELECT pp.vin FROM pending_listings pp
                                                     JOIN vehicles pv ON pv.vin = pp.vin
                                                     WHERE pp.past_damage IS NOT NULL AND pp.status = 'approved'
-                                                      AND pv.data_checked_at IS NULL
+                                                      AND pv.data_checked_at IS NULL AND {worth_checking_sql('pv')}
                                                       AND NOT EXISTS (SELECT 1 FROM condition_reports cr
                                                                       WHERE cr.vin = pp.vin AND cr.accident_free = 0)"""),
     # CEPiK tells of a damage (a major damage, an inspection after an accident) the damage history does not have
@@ -242,7 +255,7 @@ VERIFY_ISSUES = {
     "new_pl": ("Nowe w Polsce (próba)", origin_proposals.CARS_SQL),
     # Neither checked by hand ("Dane sprawdzone") nor confirmed by a current CEPiK report
     "unchecked": ("Niesprawdzone", f"""SELECT uv.vin FROM vehicles uv
-                                       WHERE uv.data_checked_at IS NULL AND NOT {cepik_confirmed_sql("uv")}"""),
+                                       WHERE uv.data_checked_at IS NULL AND {worth_checking_sql('uv')} AND NOT {cepik_confirmed_sql("uv")}"""),
 }
 # "Do zrobienia" (the default) is what a review left open; the others are wider lists to go through
 VERIFY_OPEN = ("plate", "cepik", "origin", "notes")
