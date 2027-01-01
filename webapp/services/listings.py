@@ -3,7 +3,7 @@ from webapp.helpers import is_valid_registration_plate, safe_float, safe_int
 from webapp.regions import CITY_TO_REGION
 from webapp.model_catalog import assign_model_id
 from webapp.services.plates import normalize_plate, settle_vin_status
-from validation import NA_VIN_FORMAT_MARKETS, import_country_from_text, is_plausible_vin, north_american_equipment, north_american_vin, vin_fits_make
+from validation import NA_VIN_FORMAT_MARKETS, THOUSANDS_MAX, THOUSANDS_MIN, ad_mileage, import_country_from_text, is_plausible_vin, north_american_equipment, north_american_vin, vin_fits_make
 def infer_vehicle_specs(make, model, variant="", raw_title=""):
     """Infer known model specs for performance cars if fields are empty."""
     text = f"{make or ''} {model or ''} {variant or ''} {raw_title or ''}".lower()
@@ -168,6 +168,35 @@ def drop_cars_without_vin(conn, listing_ids):
                       "plate_review_queue", "cepik_reports"):
             conn.execute(f"DELETE FROM {table} WHERE vin = ?", (ad["vin"],))
         conn.execute("DELETE FROM vehicles WHERE vin = ?", (ad["vin"],))
+
+
+def mileage_corrections(conn, vin=None, cepik_km=None) -> list:
+    """Saved ads whose mileage was typed in thousands of km ("184" for 184 000, validation.ad_mileage):
+    [(ad, right mileage)], for one car or, without `vin`, for all. `cepik_km` is the reading of a report
+    not saved yet."""
+    ads = conn.execute(f"""
+        SELECT p.id, p.source, p.source_listing_id, p.vin, p.year, p.mileage_km, p.raw_title, p.raw_description,
+               r.last_odometer_km
+        FROM pending_listings p LEFT JOIN cepik_reports r ON r.vin = p.vin
+        WHERE p.mileage_km BETWEEN {THOUSANDS_MIN} AND {THOUSANDS_MAX} {"AND p.vin = ?" if vin else ""}
+    """, (vin,) if vin else ()).fetchall()
+    found = []
+    for ad in ads:
+        km = ad_mileage(ad["mileage_km"], ad["year"], f"{ad['raw_title'] or ''} {ad['raw_description'] or ''}",
+                        cepik_km or ad["last_odometer_km"])
+        if km != ad["mileage_km"]:
+            found.append((ad, km))
+    return found
+
+
+def correct_mileage(conn, corrections) -> None:
+    """Write mileage_corrections to the ads and their sightings (the caller commits)."""
+    for ad, km in corrections:
+        conn.execute("UPDATE pending_listings SET mileage_km = ? WHERE id = ?", (km, ad["id"]))
+        if ad["vin"]:
+            conn.execute("UPDATE listing_observations SET mileage_km = ? "
+                         "WHERE vin = ? AND source = ? AND source_listing_id = ? AND mileage_km = ?",
+                         (km, ad["vin"], ad["source"], ad["source_listing_id"], ad["mileage_km"]))
 
 
 def _approve_listing(conn, listing, overrides=None, fetch_ad=True):

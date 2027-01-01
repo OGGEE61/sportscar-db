@@ -6,7 +6,7 @@ import re
 from flask import Blueprint, jsonify, request
 from db import get_db, make_placeholder_vin, resolve_placeholder
 from webapp.model_catalog import get_model
-from validation import damage_in_text, is_import_offer, past_damage_in_text, vin_fits_make, yes_no
+from validation import ad_mileage, damage_in_text, is_import_offer, may_be_thousands, past_damage_in_text, vin_fits_make, yes_no
 from webapp.helpers import IS_PRODUCTION, NOW, WRONG_MODEL_NOTE, is_plausible_vin, is_valid_registration_plate, safe_float, safe_int
 
 from webapp.helpers import is_valid_first_registration_date, overseas_damaged_listing_sql
@@ -521,6 +521,16 @@ def api_ingest_pending():
     p["registration_plate"] = reg_plate = normalize_plate(reg_plate) or None
 
     conn = get_db()
+    # "184" typed for 184 000 km: a known ad is checked against its car's CEPiK report and saved text too
+    if may_be_thousands(km := safe_int(p.get("mileage_km"))):
+        known = conn.execute("SELECT vin, year, raw_description FROM pending_listings "
+                             "WHERE source = ? AND source_listing_id = ?", (source, sid)).fetchone()
+        report = conn.execute("SELECT last_odometer_km FROM cepik_reports WHERE vin = ?",
+                              (vin or (known and known["vin"]) or "",)).fetchone()
+        p["mileage_km"] = ad_mileage(
+            km, safe_int(p.get("year")) or (known and known["year"]),
+            f"{p.get('raw_title') or ''} {p.get('raw_description') or (known and known['raw_description']) or ''}",
+            report and report["last_odometer_km"])
     # Damaged: the portal's own mark, or the ad's text offering the car as damaged. OR IGNORE keeps
     # a mark the user dismissed on the car's page.
     damage = "portal" if p.get("damaged") else damage_in_text(p.get("raw_title"), p.get("raw_description"))

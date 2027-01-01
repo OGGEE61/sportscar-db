@@ -362,6 +362,10 @@ def save_cepik_report(report: Dict[str, Any], conn) -> bool:
     vin = report["vin"]
     last_cepik_km = report.get("last_odometer_km")
 
+    # First an ad's mileage typed in thousands, which would look like a rolled-back odometer
+    from webapp.services.listings import correct_mileage, mileage_corrections
+    correct_mileage(conn, mileage_corrections(conn, vin, last_cepik_km))
+
     odometer_rollback, rollback_diff_km, listing_mileage = detect_rollback(conn, vin, last_cepik_km)
     if odometer_rollback:
         print(f"  🚨 WYKRYTO COFNIĘTY LICZNIK dla {vin}!")

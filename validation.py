@@ -237,6 +237,40 @@ def is_dealer_new(year, mileage_km, first_registration_date=None, on=None) -> bo
     return bool(year) and year >= on.year
 
 
+# A seller sometimes types "184" for 184 000 km. Below 10 it is a stand-in ("1"), not a mileage.
+THOUSANDS_MIN, THOUSANDS_MAX = 10, 999
+# The ad's text alone proves it only for a car older than this: a new one may mention "100 tys. km" of warranty
+THOUSANDS_TEXT_MIN_AGE_YEARS = 3
+
+
+def may_be_thousands(mileage_km) -> bool:
+    """True when an ad's mileage is so low that it may be given in thousands of km."""
+    return mileage_km is not None and THOUSANDS_MIN <= mileage_km <= THOUSANDS_MAX
+
+
+def ad_mileage(mileage_km, year=None, text=None, cepik_km=None, on=None):
+    """The ad's mileage in km, with "184" read as 184 000 when something else says so.
+
+    Cars with a real mileage of a few hundred km exist (a stored M4 GTS, a GR Yaris), so a low number
+    alone changes nothing. CEPiK's last odometer reading decides when there is one: it must be of the
+    same order as the number in thousands. Without it, the ad's text must give the same number in
+    thousands ("184 tys", "184 000 km"), not as a price or a warranty limit.
+    """
+    if not may_be_thousands(mileage_km):
+        return mileage_km
+    thousands = mileage_km * 1000
+    if cepik_km:
+        return thousands if cepik_km >= 1000 and cepik_km / 2 <= thousands <= cepik_km * 3 else mileage_km
+    if not year or year > (on or date.today()).year - THOUSANDS_TEXT_MIN_AGE_YEARS:
+        return mileage_km
+    plain = re.sub(r"<[^>]+>|&nbsp;|\\", " ", text or "")
+    for found in re.finditer(rf"(?<![\d.,])(?<!\d ){mileage_km}\s*(?:ty[sś]|[.,]?\s?000(?!\d))(?!\w*\.?\s*(?:zł|zl|pln|eur|€))",
+                             plain, re.IGNORECASE):
+        if "gwaranc" not in plain[max(0, found.start() - 60):found.end() + 40].lower():
+            return thousands
+    return mileage_km
+
+
 # CEPiK events telling of a damage: a major damage an insurer paid ("Powstanie szkody istotnej"), or an
 # additional technical inspection ordered after an accident. That inspection's kind reads "Uczestniczył w
 # wypadku lub narusza wym. ochr. środowiska", so it can be an emissions matter too: a person checks it.
