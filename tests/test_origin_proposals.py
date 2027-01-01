@@ -84,6 +84,15 @@ class TestOriginProposals(unittest.TestCase):
         self.assertNotIn("WBA11AA0101A00009", page)
         self.assertEqual({vin: self.car(vin) for vin in CARS}, before)
 
+    def test_the_row_shows_the_cars_photo(self):
+        conn = db.get_db()
+        conn.execute("UPDATE vehicles SET photo = 'photos/a_1.jpg' WHERE vin = ?", (BOTH,))
+        conn.commit()
+        conn.close()
+        page = self.client.get("/verify?issue=new_pl").get_data(as_text=True)
+        self.assertEqual(page.count('class="verify-photo"'), 1)     # a car without a photo has no empty picture
+        self.assertIn("photos/a_1.jpg", page)
+
     def test_agreeing_saves_and_disagreeing_only_counts(self):
         self.assertIn("Zapisano", self.post(BOTH, "1").get_data(as_text=True))
         self.assertEqual(self.car(BOTH)[:2], ("Polska", "Salon Polska"))
