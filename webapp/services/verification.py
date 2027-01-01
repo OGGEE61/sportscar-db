@@ -7,6 +7,7 @@ from datetime import datetime
 from db import parse_car_id, query_batch, real_vin_sql
 from validation import CEPIK_DAMAGE_KINDS, NOT_IMPORTED, is_cepik_damage_event, is_valid_first_registration_date
 from webapp.helpers import LEMON_TAG
+from webapp.services import origin_proposals
 
 
 DAMAGE_MARKS_SQL = """
@@ -237,6 +238,8 @@ VERIFY_ISSUES = {
                                                      WHERE r.major_damage = 1 AND rv.data_checked_at IS NULL
                                                        AND NOT EXISTS (SELECT 1 FROM condition_reports cr
                                                                        WHERE cr.vin = r.vin AND cr.accident_free = 0)"""),
+    # Bought new in Poland by CEPiK: a market and import proposed, on trial (webapp.services.origin_proposals)
+    "new_pl": ("Nowe w Polsce (próba)", origin_proposals.CARS_SQL),
     # Neither checked by hand ("Dane sprawdzone") nor confirmed by a current CEPiK report
     "unchecked": ("Niesprawdzone", f"""SELECT uv.vin FROM vehicles uv
                                        WHERE uv.data_checked_at IS NULL AND NOT {cepik_confirmed_sql("uv")}"""),
@@ -320,9 +323,10 @@ def verify_cars(conn, issue="open", q="", page=1, total=None):
                     WHERE past_damage IS NOT NULL AND vin IN ({on_page}) ORDER BY id DESC""",
         "cepik_damage": f"SELECT vin, events_json FROM cepik_reports WHERE vin IN ({on_page})",
     }.get(issue)
-    # The damage tab proposes an entry for each car (webapp.services.damage_proposals)
+    # The damage tab proposes an entry for each car, the "Nowe w Polsce" one a market and import
     from webapp.services import damage_proposals
-    proposal_sql = damage_proposals.queries(vins) if issue == "damage" else []
+    proposer = {"damage": damage_proposals, "new_pl": origin_proposals}.get(issue)
+    proposal_sql = proposer.queries(vins) if proposer else []
     # The page's details, each flag's set narrowed to the page (the VIN condition reaches into the
     # set's query, its index), notes, marks and proposals: all in one D1 round trip
     rows = query_batch(conn, [
@@ -342,7 +346,7 @@ def verify_cars(conn, issue="open", q="", page=1, total=None):
         *([(marks_sql, vins)] if marks_sql else []),
         *proposal_sql,
     ])
-    proposed = damage_proposals.proposals_from_rows(*rows[len(rows) - len(proposal_sql):]) if proposal_sql else {}
+    proposed = proposer.proposals_from_rows(*rows[len(rows) - len(proposal_sql):]) if proposal_sql else {}
     rows = rows[:len(rows) - len(proposal_sql)] + ([] if marks_sql else [[]])
     car_rows, *flag_rows, note_rows, mark_rows = rows
     cars = [dict(r) for r in car_rows]

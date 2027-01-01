@@ -37,6 +37,7 @@ CARS = [
     ("WBAFV010800000005", "BMW", "Seria 5", "M550d", 2014, 381, "m550d_f10"),
     ("WBAFV010800000006", "BMW", "Seria 5", "M550d", 2017, 381, "m550d_f10"),
     ("WBAJB910500000007", "BMW", "Seria 5", "M550d", 2018, 400, "m550d_g30"),
+    ("WBA31CH0300000016", "BMW", "Seria 5", "545e", 2021, 394, "bmw_545e_g30"),
     ("WUAZZZ42Z9N000008", "Audi", "R8", "V8", 2008, 420, "audi_r8_v8"),
     ("WUAZZZ42XAN000009", "Audi", "R8", "V10", 2010, 525, "audi_r8_42_v10"),
     ("WUAZZZFXXF7000010", "Audi", "R8", "V10", 2015, 610, "audi_r8_4s"),
@@ -165,7 +166,7 @@ class TestSplitGenerations(unittest.TestCase):
 
     def test_cars_of_an_old_id_move_to_their_generation(self):
         conn = db.get_db()
-        legacy = {"m240i_f22": "m240i", "m240i_g42": "m240i", "m550d_f10": "m550d", "m550d_g30": "m550d",
+        legacy = {"m240i_f22": "m240i", "m240i_g42": "m240i", "m550d_f10": "m550d", "m550d_g30": "m550d", "bmw_545e_g30": "bmw_545e_g30",
                   "audi_r8_42_v10": "audi_r8_v10", "audi_r8_4s": "audi_r8_v10", "audi_r8_v8": "audi_r8_v8",
                   "ttrs_8j": "ttrs", "ttrs_8s": "ttrs", "honda_s2000_ap1": "honda_s2000", "honda_s2000_lift": "honda_s2000"}
         for vin, *_, want in CARS:
@@ -179,6 +180,27 @@ class TestSplitGenerations(unittest.TestCase):
         for vin, *_, want in CARS:
             self.assertEqual(got[vin], want, vin)
         self.assertEqual(got["WAPBF3000EAA00001"], "alpina_b3_f30")
+
+    def test_the_migration_moves_545e_ads_from_the_m550d(self):
+        conn = db.get_db()
+        conn.execute("DELETE FROM schema_migrations WHERE version = 47")
+        conn.execute("UPDATE vehicles SET variant = 'M550d', model_id = 'm550d_g30' WHERE vin = 'WBA31CH0300000016'")
+        conn.execute("UPDATE vehicles SET model_id = 'm550d_g30' WHERE vin = 'WBAJB910500000007'")
+        for sid, vin, title in (("e", "WBA31CH0300000016", "BMW Seria 5 serii 545E , plug-in"),
+                                ("p", None, "BMW Seria 5 545e xDrive"), ("d", "WBAJB910500000007", "BMW M550d")):
+            conn.execute("INSERT INTO pending_listings (source, source_listing_id, vin, make, model, variant, raw_title, "
+                         "fuel_type, scraped_at) VALUES ('autoplac', ?, ?, 'BMW', 'Seria 5', 'M550d', ?, 'diesel', '2027-01-01')",
+                         (sid, vin, title))
+        conn.commit()
+        conn.close()
+        db.init_db()
+        conn = db.get_db()
+        ads = {r[0]: tuple(r)[1:] for r in conn.execute("SELECT source_listing_id, variant, fuel_type FROM pending_listings")}
+        cars = {r[0]: tuple(r)[1:] for r in conn.execute("SELECT vin, variant, model_id FROM vehicles WHERE model = 'Seria 5'")}
+        conn.close()
+        self.assertEqual(ads, {"e": ("545e", "hybrid"), "p": ("545e", "hybrid"), "d": ("M550d", "diesel")})
+        self.assertEqual(cars["WBA31CH0300000016"], ("545e", "bmw_545e_g30"))
+        self.assertEqual(cars["WBAJB910500000007"], ("M550d", "m550d_g30"))
 
     def test_models_page_shows_the_generations(self):
         app.config["TESTING"] = True

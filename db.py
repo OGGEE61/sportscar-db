@@ -1190,6 +1190,38 @@ def init_db():
         print(f"Migration 46: {len(reassign_g_class(db))} G-Classes moved to the generation their ad names")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(46,'g_class_from_ad')")
 
+    # ── Migration 47: the 545e is a model of its own ─────────────────────────
+    # The M550d scraper saved the plug-in 545e as an M550d (same engine size and power, no fuel filter
+    # on autoplac). The ads whose title names a 545e, and their cars, move to it.
+    if not db.execute("SELECT 1 FROM schema_migrations WHERE version = 47").fetchone():
+        ads = [(r["id"], r["vin"]) for r in db.execute(
+            "SELECT id, vin FROM pending_listings WHERE make = 'BMW' AND variant = 'M550d' "
+            "AND (raw_title LIKE '%545e%' OR raw_title LIKE '%545 e%')").fetchall()]
+        for ad_id, vin in ads:
+            db.execute("UPDATE pending_listings SET variant = '545e', model_id = 'bmw_545e_g30', fuel_type = 'hybrid' "
+                       "WHERE id = ?", (ad_id,))
+            db.execute("UPDATE vehicles SET variant = '545e', model_id = 'bmw_545e_g30', fuel_type = 'hybrid' "
+                       "WHERE vin = ? AND variant = 'M550d'", (vin,))
+        print(f"Migration 47: {len(ads)} ads moved from M550d to 545e")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(47,'bmw_545e')")
+
+    # ── Migration 48: answers to the origin proposals ────────────────────────
+    # Whether a person agreed with what webapp.services.origin_proposals proposed, per car and rule. Kept
+    # under the VIN answered for (no foreign key): the trial's count stays when a car is merged or renamed.
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS origin_verdicts (
+            vin         TEXT PRIMARY KEY,
+            rule        TEXT NOT NULL,
+            agreed      INTEGER NOT NULL,
+            created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+    """)
+    # The cars CEPiK saw first registered in Poland, none abroad (origin_proposals.CARS_SQL)
+    db.execute("""CREATE INDEX IF NOT EXISTS idx_cepik_new_in_poland ON cepik_reports(vin)
+                  WHERE events_json LIKE '%"pierwsza-rejestracja-w-polsce"%'
+                    AND events_json NOT LIKE '%"pierwsza-rejestracja"%'""")
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(48,'origin_verdicts')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()
