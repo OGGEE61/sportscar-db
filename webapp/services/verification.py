@@ -330,7 +330,7 @@ def verify_cars(conn, issue="open", q="", page=1, total=None):
     # The page's details, each flag's set narrowed to the page (the VIN condition reaches into the
     # set's query, its index), notes, marks and proposals: all in one D1 round trip
     rows = query_batch(conn, [
-        (f"""SELECT v.vin, v.make, v.model, v.variant, v.year, v.origin_market,
+        (f"""SELECT v.vin, v.make, v.model, v.variant, v.year, v.photo, v.origin_market,
                    v.origin_hint_market, v.origin_hint, {origin_open_sql("v")} AS has_origin, {car_flags_sql("v")},
                    (SELECT q.id FROM plate_review_queue q WHERE q.vin = v.vin AND q.status = 'pending' ORDER BY q.id DESC LIMIT 1) AS card_id,
                    (SELECT q.crop_path FROM plate_review_queue q WHERE q.vin = v.vin AND q.status = 'pending' ORDER BY q.id DESC LIMIT 1) AS card_crop,

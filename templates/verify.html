@@ -8,6 +8,8 @@
   .verify-row + .verify-row { border-top: 1px solid var(--border-subtle); }
   .verify-row { padding: 1rem 1.25rem; }
   .verify-title { font-weight: 600; }
+  .verify-photo { width: 120px; height: 80px; object-fit: cover; border-radius: 8px; display: block; }
+  @media (max-width: 575.98px) { .verify-photo { width: 84px; height: 56px; } }
   .verify-title .car-id { color: var(--primary); font-weight: 700; }
   .issue-badge { font-size: .72rem; font-weight: 600; }
   .verify-detail { margin-top: .75rem; padding: .6rem .75rem; background: var(--bg-app); border-radius: 8px; }
@@ -80,6 +82,10 @@
   {% for c in cars %}
   <div class="verify-row" id="car-{{ c.vin }}">
     <div class="d-flex flex-wrap justify-content-between gap-2">
+      <div class="d-flex gap-3 min-w-0">
+      {% if c.photo %}
+      <a href="/vehicle/{{ c.vin }}" class="flex-shrink-0" tabindex="-1" aria-hidden="true"><img src="{{ media_url(c.photo) }}" alt="" class="verify-photo" loading="lazy" decoding="async"></a>
+      {% endif %}
       <div class="min-w-0">
         <a href="/vehicle/{{ c.vin }}" class="verify-title text-decoration-none">
           {% if c.car_id %}<span class="car-id">#{{ c.car_id|car_label }}</span> {% endif %}{{ c.make }} {{ c.model }}{% if c.variant %} <span class="text-muted fw-normal">{{ c.variant }}</span>{% endif %}
@@ -87,6 +93,7 @@
         {% if c.year %}<span class="text-muted small">{{ c.year }}</span>{% endif %}
         {% if c.ad_url %}<a href="{{ c.ad_url }}" target="_blank" rel="noopener" class="small ms-1">ogłoszenie <i class="bi bi-box-arrow-up-right"></i></a>{% endif %}
         {{ vin_block(c, c.vin, with_id=False) }}
+      </div>
       </div>
       <div class="d-flex flex-wrap gap-1 align-items-start">
         {% if c.card_id %}<span class="badge issue-badge bg-primary-subtle text-primary-emphasis border border-primary-subtle"><i class="bi bi-camera"></i> Tablica</span>{% endif %}
