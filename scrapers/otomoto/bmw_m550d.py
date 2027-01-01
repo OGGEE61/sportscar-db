@@ -2,12 +2,13 @@
 
 3.0L six-cylinder diesel: N57S tri-turbo, 381 HP (F10 / F11, 2012-2017), and B57S quad-turbo,
 400 HP (G30 / G31, 2017-); xDrive AWD, 8-speed automatic; sedan and Touring. 370-420 HP leaves out
-the 535d / 540d (313-340 HP); the diesel filter the M550i.
+the 535d / 540d (313-340 HP); the diesel filter the M550i. The hybrid 545e has its own scraper.
 """
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(__file__))
 from base_scraper import ScraperConfig, run
+from m550d_545e import not_545e
 from olx._common import all_of, diesel_validator
 
 MIN_HP, MAX_HP = 370, 420
@@ -39,7 +40,7 @@ CONFIG = ScraperConfig(
         "&page={page}"
     ),
     min_year = 2012,
-    validator = all_of(diesel_validator("m550d"), is_regular_bmw),
+    validator = all_of(diesel_validator("m550d"), not_545e, is_regular_bmw),
     defaults = {
         "engine_cc":    2993,
         "engine_cyl":   6,

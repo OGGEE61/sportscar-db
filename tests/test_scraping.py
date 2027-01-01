@@ -1161,6 +1161,28 @@ class TestDieselModels(unittest.TestCase):
         from olx.bmw_m550d import CONFIG as OLX
         self.assertFalse(OLX.validator({"year": 2018, "fuel_type": "diesel", "power_hp": 340}))  # 540d
 
+    def test_545e_is_not_an_m550d(self):
+        plug_in = {"year": 2021, "power_hp": 394, "engine_cc": 2998}
+        for ad in ({"title": "BMW Seria 5 G30/G31 545e xDrive, Salon Polska", "fuel_type": "diesel"},
+                   {"title": "BMW Seria 5 3.0 serii 545E , plug-in", "fuel_type": "hybrid"},
+                   {"title": "BMW Seria 5", "fuel_type": "hybrid"}):
+            self.check("bmw_m550d", False, **plug_in, **ad)
+            self.check("bmw_545e", True, **plug_in, **ad)
+        for ad in ({"title": "BMW Seria 5 M550d xDrive", "fuel_type": "diesel"},
+                   {"title": "BMW M550d", "fuel_type": "hybrid"}, {"title": "BMW Seria 5", "fuel_type": "diesel"}):
+            self.check("bmw_545e", False, year=2020, power_hp=400, **ad)
+            self.check("bmw_m550d", True, year=2020, power_hp=400, **ad)
+
+    def test_autoplac_saves_a_545e_from_the_m550d_search_as_one(self):
+        from autoplac.bmw_545e import CONFIG as E545
+        from autoplac.bmw_m550d import CONFIG as M550D
+        self.assertEqual(E545.list_url, M550D.list_url)     # neither marks the other's ads sold
+        ad = {"title": "BMW Seria 5 545e xDrive", "fuel_type": "diesel", "year": 2021, "power_hp": 394, "engine_cc": 2998}
+        for config in (E545, M550D):
+            self.assertIs(config.reassign(ad), E545)
+            self.assertIsNone(config.reassign({"title": "BMW M550d", "fuel_type": "diesel"}))
+        self.assertIsNone(base_scraper._outside_search(E545, ad))
+
     def test_x3_m40d(self):
         for vin in ("WBATX91050LB00001", "5UXTY9C05L9B00001"):
             self.check("bmw_x3_m40d_g01", True, vin=vin, year=2020, fuel_type="diesel", power_hp=326)
@@ -1803,7 +1825,7 @@ class TestNewModelRules(unittest.TestCase):
     def test_new_models_are_in_every_runner_and_on_the_models_page(self):
         import run_all, run_olx, run_autoplac
         from webapp.model_catalog import LEGACY_IDS, family_id, get_model
-        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x", "c63_w205", "e63_w213", "m340d", "m550d", "x3_m40d", "sq7"):
+        for target in ("m440i", "m140i", "w201", "m3_e36", "m5_e34", "m240i", "m5_e60", "m8", "m3_e9x", "c63_w205", "e63_w213", "m340d", "m550d", "545e", "x3_m40d", "sq7"):
             self.assertIn(target, run_all.SCRAPER_MAP)
             self.assertIn(target, run_olx.SCRAPER_MAP)
             self.assertIn(target, run_autoplac.SCRAPER_MAP)
@@ -1816,7 +1838,7 @@ class TestNewModelRules(unittest.TestCase):
                                  ("e63_w213", "W213 E63 AMG"),
                                  ("sq7_4m_tdi", "SQ7 4M TDI"),
                                  ("x3_m40d_g01", "M40d G01"),
-                                 ("m550d_f10", "M550d"), ("m550d_g30", "M550d"),
+                                 ("m550d_f10", "M550d"), ("m550d_g30", "M550d"), ("bmw_545e_g30", "545e"),
                                  ("m340d_g20", "M340d G20"),
                                  ):
             self.assertEqual(get_model(model_id)["variant"], variant)

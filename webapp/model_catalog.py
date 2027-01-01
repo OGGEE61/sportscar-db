@@ -568,6 +568,18 @@ STANDARD_MODELS = [
         "where": "v.make = 'BMW' AND v.variant = 'M550d' AND (COALESCE(v.year, 0) >= 2018 OR (v.year = 2017 AND COALESCE(v.power_hp, 400) >= 390))"
     },
     {
+        "id": "bmw_545e_g30",
+        "family": "545e",
+        "gen": "G30",
+        "name": "BMW 545e (G30)",
+        "make": "BMW",
+        "model": "Seria 5",
+        "variant": "545e",
+        "years": "2020–2023",
+        "engine": "3.0L R6 Hybryda plug-in B58 · 394 HP · xDrive",
+        "where": "v.make = 'BMW' AND v.variant = '545e'"
+    },
+    {
         "id": "m8_f9x",
         "family": "M8",
         "gen": "F91 / F92 / F93",
