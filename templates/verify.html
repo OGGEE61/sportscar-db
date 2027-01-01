@@ -59,9 +59,24 @@
         <button class="btn btn-sm btn-warning py-0"><i class="bi bi-check2-all"></i> Zapisz wszystkie ({{ proposed|length }})</button>
       </form>
       {% endif %}
+      {% set agreeable = cars|selectattr('proposal')|rejectattr('proposal.kind', 'equalto', 'check')|list if issue == 'new_pl' else [] %}
+      {% if agreeable %}
+      <form method="post" action="/verify/origin_proposals"
+            onsubmit="return confirm('Zapisać rynek Polska i import Salon Polska dla {{ agreeable|length }} aut z tej strony?')">
+        {% for c in agreeable %}<input type="hidden" name="vin" value="{{ c.vin }}">{% endfor %}
+        <input type="hidden" name="page" value="{{ page }}">
+        <button name="agreed" value="1" class="btn btn-sm btn-warning py-0"><i class="bi bi-check2-all"></i> Zgadzają się wszystkie ({{ agreeable|length }})</button>
+      </form>
+      {% endif %}
       <span class="small fw-normal text-muted">{{ total }} {{ 'auto' if total == 1 else 'aut' if total >= 5 or total == 0 else 'auta' }}</span>
     </span>
   </div>
+  {% if issue == 'new_pl' %}
+  <div class="px-3 py-2 small text-muted border-bottom">
+    Próba: nic nie zapisuje się samo. Propozycja to zawsze rynek Polska i import Salon Polska.
+    {% for label, yes, no in score %}<span class="ms-2">{{ label }}: <b>{{ yes }}</b> dobrze, <b>{{ no }}</b> źle</span>{% endfor %}
+  </div>
+  {% endif %}
   {% for c in cars %}
   <div class="verify-row" id="car-{{ c.vin }}">
     <div class="d-flex flex-wrap justify-content-between gap-2">
@@ -140,7 +155,24 @@
     </div>
     {% endif %}
 
-    {% if c.proposal %}
+    {% if c.proposal and issue == 'new_pl' %}
+    {% set p = c.proposal %}
+    <div class="verify-detail small origin-proposal">
+      <div><span class="badge {{ 'bg-danger' if p.kind == 'check' else 'bg-success' if p.kind == 'both' else 'bg-secondary' }}">{{ ORIGIN_KINDS[p.kind] }}</span>
+        {{ p.text }}{% if p.ad_url %} <a href="{{ p.ad_url }}" target="_blank" rel="noopener">ogłoszenie</a>{% endif %}</div>
+      <form class="d-flex flex-wrap align-items-center gap-2 mt-1" hx-post="/verify/origin_proposals"
+            hx-target="closest .origin-proposal" hx-swap="outerHTML">
+        <input type="hidden" name="vin" value="{{ c.vin }}">
+        {% if p.kind == 'check' %}
+        <span class="text-muted">Rynek i import ustaw na stronie auta.</span>
+        <button name="agreed" value="0" class="btn btn-sm btn-outline-secondary py-0">Obejrzane</button>
+        {% else %}
+        <button name="agreed" value="1" class="btn btn-sm btn-warning py-0"><i class="bi bi-check-lg"></i> Zgadza się, zapisz</button>
+        <button name="agreed" value="0" class="btn btn-sm btn-outline-secondary py-0">Źle</button>
+        {% endif %}
+      </form>
+    </div>
+    {% elif c.proposal %}
     {% set p = c.proposal %}
     <div class="verify-detail small damage-proposal">
       <div><span class="badge {{ 'bg-secondary' if p.kind == 'note' else 'bg-warning text-dark' }}">{{ PROPOSAL_KINDS[p.kind] }}</span>

@@ -1205,6 +1205,19 @@ def init_db():
         print(f"Migration 47: {len(ads)} ads moved from M550d to 545e")
     db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(47,'bmw_545e')")
 
+    # ── Migration 48: answers to the origin proposals ────────────────────────
+    # Whether a person agreed with what webapp.services.origin_proposals proposed, per car and rule. Kept
+    # under the VIN answered for (no foreign key): the trial's count stays when a car is merged or renamed.
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS origin_verdicts (
+            vin         TEXT PRIMARY KEY,
+            rule        TEXT NOT NULL,
+            agreed      INTEGER NOT NULL,
+            created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+    """)
+    db.execute("INSERT OR IGNORE INTO schema_migrations(version,name) VALUES(48,'origin_verdicts')")
+
     db.commit()
     db.close()
     backend = os.getenv("DB_BACKEND", "sqlite").lower()

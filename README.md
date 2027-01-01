@@ -58,7 +58,7 @@ first registration date, close VINs) and proposes merges. A person approves ever
 | **Dla mnie** (`/dla-mnie`) | Active ads of the models I am looking for (no damage, not from North America), scored: points for a price under the median of similar cars, a low mileage, being close to Poznań and the equipment. `/poznan` redirects here |
 | **Ulubione** (`/favorites`) | Cars you starred (the star sits next to every VIN) |
 | **Kolejka** (`/review`) | New listings to approve or reject |
-| **Weryfikacja** (`/verify`) | Every car with something left to check, one row per car: its plate card, CEPiK miss, origin conflict and review notes; search by car ID, VIN or plate |
+| **Weryfikacja** (`/verify`) | Every car with something left to check, one row per car: its plate card, CEPiK miss, origin conflict and review notes; search by car ID, VIN or plate. The "Nowe w Polsce" tab is a trial: it proposes the market and import of cars CEPiK saw first registered in Poland, and counts how often the user agrees |
 | **Tablice** (`/plates`) | Registration plates read from photos, to confirm |
 | **CEPiK** (`/cepik`) | Reports from the state vehicle register: insurance, inspection, odometer history |
 | **Logi** (`/logs`) | Scraper and job runs, errors, expired marketplace sessions, login locks |

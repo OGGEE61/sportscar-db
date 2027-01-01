@@ -4,7 +4,7 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from markupsafe import escape
 from db import get_db
 from webapp.helpers import damage_reason_sql
-from webapp.services import damage_proposals, verification
+from webapp.services import damage_proposals, origin_proposals, verification
 from webapp.services.stored_cache import stored
 from webapp.services.listings import AWAITS_REVEAL_SQL, _approve_listing, drop_cars_without_vin, has_real_vin
 from validation import IMPORT_COUNTRIES, ORIGIN_CHOICES, ORIGIN_UNKNOWN
@@ -136,11 +136,13 @@ def verify():
     # The tab counters read ~20k D1 rows: kept a few minutes, dropped after any change (webapp.__init__)
     counts = stored(verification.COUNTS_KEY, verification.COUNTS_TTL_S, lambda: verification.verify_counts(conn))
     cars, total = verification.verify_cars(conn, issue, q, page, total=counts[issue])
+    score = origin_proposals.score(conn) if issue == "new_pl" else []
     conn.close()
     pages = max((total + verification.VERIFY_PER_PAGE - 1) // verification.VERIFY_PER_PAGE, 1)
     return render_template("verify.html", cars=cars, total=total, counts=counts, issue=issue, q=q, page=page,
                            pages=pages, issues=verification.VERIFY_ISSUES, topics=verification.NOTE_TOPICS,
-                           markets=ORIGIN_CHOICES, unknown=ORIGIN_UNKNOWN, PROPOSAL_KINDS=damage_proposals.KINDS)
+                           markets=ORIGIN_CHOICES, unknown=ORIGIN_UNKNOWN, PROPOSAL_KINDS=damage_proposals.KINDS,
+                           ORIGIN_KINDS=origin_proposals.KINDS, score=score)
 
 
 @bp.route("/verify/past_damage/<path:vin>", methods=["POST"])
@@ -170,6 +172,28 @@ def verify_damage_proposals():
         return f'<div class="verify-detail small text-success"><i class="bi bi-check-lg"></i> {escape(message)}</div>'
     flash(f"Zapisano: wpisy o szkodzie {entries}, notatki {notes}.", "success")
     return redirect(url_for("review.verify", issue="damage", page=request.form.get("page", 1, type=int)))
+
+
+@bp.route("/verify/origin_proposals", methods=["POST"])
+def verify_origin_proposals():
+    """The "Nowe w Polsce" tab's answers: agreed=1 saves the proposal, 0 only keeps that it was wrong (or, for
+    contradicting data, seen). One car (htmx) or the page's cars (form field vin repeated); each car's
+    proposal is worked out again now (origin_proposals)."""
+    vins = request.form.getlist("vin")[:verification.VERIFY_PER_PAGE]
+    agreed = request.form.get("agreed")
+    if agreed not in ("0", "1"):
+        return "Brak odpowiedzi", 400
+    conn = get_db()
+    try:
+        answered = origin_proposals.answer(conn, origin_proposals.proposals(conn, vins), agreed == "1")
+    finally:
+        conn.close()
+    if request.headers.get("HX-Request"):
+        message = ("Nie ma tu już propozycji." if not answered else "Zapisano: rynek Polska, import Salon Polska."
+                   if agreed == "1" else "Zapamiętano, dane auta bez zmian.")
+        return f'<div class="verify-detail small text-success"><i class="bi bi-check-lg"></i> {escape(message)}</div>'
+    flash(f"Zapisano rynek Polska i import Salon Polska: {answered}.", "success")
+    return redirect(url_for("review.verify", issue="new_pl", page=request.form.get("page", 1, type=int)))
 
 
 @bp.route("/review/origins")
