@@ -1,6 +1,6 @@
 {# The dashboard's showcase (webapp.services.showcase): Z naszej selekcji, Modele, Historie aut, Rzadkości, Ciekawe kolory #}
 {% from "_source.html" import source_badge %}
-{% set kind_cls = {'edycja': 'rar-ed', 'lakier': 'rar-paint', 'wnętrze': 'rar-int'} %}
+{% set kind_cls = {'edycja': 'rar-ed', 'historia': 'rar-hist', 'lakier': 'rar-paint', 'wnętrze': 'rar-int'} %}
 {% macro chips(rare, limit=6) -%}
 {% for r in rare[:limit] %}<span class="badge rar {{ kind_cls[r.kind] }} me-1 mb-1" title="{{ r.quote }}">{{ r.label }}</span>{% endfor %}
 {%- endmacro %}

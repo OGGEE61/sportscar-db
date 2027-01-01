@@ -18,6 +18,7 @@
 .badge.rar { font-weight: 500; border: 1px solid transparent }
 .badge.rar-ed { background: var(--warning-light); color: var(--warning-text); border-color: #fde68a }
 .badge.rar-paint { background: var(--primary-light); color: #1e40af; border-color: #bfdbfe }
+.badge.rar-hist { background: #ecfdf5; color: #065f46; border-color: #a7f3d0 }
 .badge.rar-int { background: var(--purple-light); color: var(--purple-text); border-color: #ddd6fe }
 .sc-quote { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
 
