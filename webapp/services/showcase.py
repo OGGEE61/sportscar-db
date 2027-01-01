@@ -5,7 +5,7 @@ their text and the cars, and returns one JSON-able dict. The dashboard keeps it 
 day (stored_cache), so a visit reads one row; a rebuild reads about as many rows as there are
 sightings.
 
-- Auto dnia: the active ad with the most points: price under the market median of its model and
+- Z naszej selekcji: the PICK_POOL active ads with the most points (price under the market median of its model and
   year, low mileage per year, rarities (webapp.services.rarity), a CEPiK report. Damaged cars,
   North American imports (presumed damaged) and lemons are left out.
 - Garaż modeli: per model, the active ads, their median price, a 12-week trend of the median, how
@@ -43,6 +43,8 @@ MIN_GONE_ADS = 3
 CHAPTER_GAP_DAYS = 14       # ads of one car further apart than this are separate times on the market
 MIN_STORY_DAYS = 60
 MAX_STORY_SPREAD = 1.6      # a story whose prices differ more than this has a mistyped price
+PICK_POOL = 20              # the selection: the ads with the most points; each page view shows a few of them
+PICKS_SHOWN = 5
 PEARL_POINTS = {EDITION: 3, PAINT: 2}   # Auto dnia: a pearl (rarity.PEARLS) by its kind
 OPTION_POINTS = 1                       # any other tag (Merino, carbon seats, a standard M colour)
 MANUAL_POINTS = 2
@@ -431,7 +433,7 @@ def build(conn, now=None):
     scored = sorted(((s, a) for a in active if (s := _day_score(a, now))),
                     key=lambda x: (-x[0][0], -(x[1]["price_pln"] or 0)))
     picks = [{**_ad_card(a), "points": pts, "why": [{"points": p, "text": t} for p, t in parts]}
-             for (pts, parts), a in scored[:5]]
+             for (pts, parts), a in scored[:PICK_POOL]]
 
     stories = _stories(listings, vehicles, damaged_cars, owners, now)
 
@@ -448,7 +450,8 @@ def build(conn, now=None):
         "asof": _polish_time(now),
         "active": len(active),
         "car_of_day": picks[0] if picks else None,
-        "runners": picks[1:],
+        "runners": picks[1:PICKS_SHOWN],
+        "picks": picks,
         "garage": _garage(active, listings, vehicles, now),
         "story_count": len(stories),
         "stories": [s for s in stories if s["photo"]][:6],

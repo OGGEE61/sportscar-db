@@ -1,4 +1,5 @@
 import os
+import random
 import re
 import time
 
@@ -321,11 +322,21 @@ def _showcase_data():
     return _cached("showcase", lambda: stored("dashboard_showcase", SHOWCASE_TTL_S, _load_showcase))
 
 
+def _shuffle_picks(data):
+    """A few ads of the selection (showcase.picks), drawn anew on every view: the first is shown large,
+    the rest by their points. A row stored before the selection existed keeps its five."""
+    pool = data.get("picks") or [p for p in (data.get("car_of_day"), *data.get("runners", [])) if p]
+    chosen = random.sample(pool, min(showcase.PICKS_SHOWN, len(pool)))
+    return {**data, "car_of_day": chosen[0] if chosen else None,
+            "runners": sorted(chosen[1:], key=lambda p: -p["points"])}
+
+
 @bp.route("/api/dashboard/showcase")
 def dashboard_showcase():
-    """Auto dnia, Garaż modeli, Historie aut, Rzadkości: one stored row, rebuilt once a day."""
-    data = _showcase_data()
-    return _private_cache(make_response(render_template("_dashboard_showcase.html", s=data)), seconds=600)
+    """Z naszej selekcji, Garaż modeli, Historie aut, Rzadkości: one stored row, rebuilt once a day;
+    the selection is drawn on every view, so the browser does not keep the section."""
+    data = _shuffle_picks(_showcase_data())
+    return _private_cache(make_response(render_template("_dashboard_showcase.html", s=data)), seconds=0)
 
 
 @bp.route("/api/dashboard/recent")

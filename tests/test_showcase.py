@@ -100,6 +100,18 @@ class TestShowcase(unittest.TestCase):
         self.assertEqual((tile["id"], tile["count"], tile["median"]), ("m4_g82", 5, 250000))
         self.assertEqual(tile["overseas"], 0.2)
 
+    def test_the_selection_is_drawn_on_every_view(self):
+        from webapp.blueprints.dashboard import _shuffle_picks
+        picks = [{"car_id": i, "points": i} for i in range(1, 21)]
+        drawn = [_shuffle_picks({"picks": picks}) for _ in range(30)]
+        for d in drawn:
+            self.assertEqual(len(d["runners"]), 4)
+            self.assertEqual([p["points"] for p in d["runners"]], sorted((p["points"] for p in d["runners"]), reverse=True))
+        self.assertGreater(len({d["car_of_day"]["car_id"] for d in drawn}), 1)
+        # A row stored before the selection keeps its five
+        old = _shuffle_picks({"car_of_day": {"car_id": 1, "points": 9}, "runners": [{"car_id": 2, "points": 5}]})
+        self.assertEqual({old["car_of_day"]["car_id"], old["runners"][0]["car_id"]}, {1, 2})
+
     def test_trend_shows_its_change_on_hover(self):
         trend = showcase._sparkline([240000, 250500, 252000])
         self.assertEqual((trend["first"], trend["last"], trend["up"]), (240000, 252000, True))
@@ -132,7 +144,7 @@ class TestShowcase(unittest.TestCase):
             resp = app.test_client().get("/api/dashboard/showcase")
         self.assertEqual(resp.status_code, 200)
         page = resp.get_data(as_text=True)
-        self.assertIn("Auto dnia", page)
+        self.assertIn("Z naszej selekcji", page)
         self.assertIn("/vehicle/WBSCLEAN000000001", page)
         self.assertIn("Isle of Man Green", page)
 
